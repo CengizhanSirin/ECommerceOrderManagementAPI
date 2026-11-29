@@ -2,16 +2,19 @@
 using ECommerceOrderManagement.API.Features.Catalog.Brands.CreateBrand;
 using ECommerceOrderManagement.API.Features.Catalog.Brands.GetBrands;
 using ECommerceOrderManagement.API.Features.Catalog.Brands.UpdateBrand;
+using ECommerceOrderManagement.Application.Common.Authorization;
 using ECommerceOrderManagement.Application.Features.Catalog.Brands.CreateBrand;
 using ECommerceOrderManagement.Application.Features.Catalog.Brands.DeleteBrand;
 using ECommerceOrderManagement.Application.Features.Catalog.Brands.GetBrandById;
 using ECommerceOrderManagement.Application.Features.Catalog.Brands.GetBrands;
 using ECommerceOrderManagement.Application.Features.Catalog.Brands.UpdateBrand;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ECommerceOrderManagement.API.Features.Catalog.Brands;
 
+[Authorize(Roles = ApplicationRoles.Admin)]
 [Route("api/brands")]
 public sealed class BrandsController(ISender sender) : BaseApiController
 {
@@ -28,7 +31,7 @@ public sealed class BrandsController(ISender sender) : BaseApiController
         return HandleCreatedResult(result, response => response, response => $"/api/brands/{response.Id}");
     }
 
-
+    [AllowAnonymous]
     [HttpGet("{brandId:guid}")]
     [ProducesResponseType<GetBrandByIdResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
@@ -43,7 +46,7 @@ public sealed class BrandsController(ISender sender) : BaseApiController
     }
 
 
-
+    [AllowAnonymous]
     [HttpGet]
     [ProducesResponseType<IReadOnlyCollection<GetBrandsItemResponse>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]

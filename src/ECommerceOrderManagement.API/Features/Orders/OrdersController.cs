@@ -17,7 +17,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace ECommerceOrderManagement.API.Features.Orders;
 
-
+[Authorize(Roles = $"{ApplicationRoles.Customer},{ApplicationRoles.Admin}")]
 [Route("api/orders")]
 public sealed class OrdersController(ISender sender) : BaseApiController
 {
@@ -90,7 +90,7 @@ public sealed class OrdersController(ISender sender) : BaseApiController
     }
 
 
-
+    [Authorize(Roles = ApplicationRoles.Admin)]
     [HttpPost("{orderId:guid}/process")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
@@ -106,7 +106,7 @@ public sealed class OrdersController(ISender sender) : BaseApiController
     }
 
 
-
+    [Authorize(Roles = ApplicationRoles.Admin)]
     [HttpPost("{orderId:guid}/ship")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
@@ -122,7 +122,7 @@ public sealed class OrdersController(ISender sender) : BaseApiController
     }
 
 
-
+    [Authorize(Roles = ApplicationRoles.Admin)]
     [HttpPost("{orderId:guid}/deliver")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]

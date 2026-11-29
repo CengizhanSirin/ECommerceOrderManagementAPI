@@ -2,16 +2,19 @@
 using ECommerceOrderManagement.API.Features.Catalog.Categories.CreateCategory;
 using ECommerceOrderManagement.API.Features.Catalog.Categories.GetCategories;
 using ECommerceOrderManagement.API.Features.Catalog.Categories.UpdateCategory;
+using ECommerceOrderManagement.Application.Common.Authorization;
 using ECommerceOrderManagement.Application.Features.Catalog.Categories.CreateCategory;
 using ECommerceOrderManagement.Application.Features.Catalog.Categories.DeleteCategory;
 using ECommerceOrderManagement.Application.Features.Catalog.Categories.GetCategories;
 using ECommerceOrderManagement.Application.Features.Catalog.Categories.GetCategoryById;
 using ECommerceOrderManagement.Application.Features.Catalog.Categories.UpdateCategory;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ECommerceOrderManagement.API.Features.Catalog.Categories;
 
+[Authorize(Roles = ApplicationRoles.Admin)]
 [Route("api/categories")]
 public sealed class CategoriesController(ISender sender) : BaseApiController
 {
@@ -34,7 +37,7 @@ public sealed class CategoriesController(ISender sender) : BaseApiController
     }
 
 
-
+    [AllowAnonymous]
     [HttpGet("{categoryId:guid}")]
     [ProducesResponseType<GetCategoryByIdResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
@@ -49,7 +52,7 @@ public sealed class CategoriesController(ISender sender) : BaseApiController
     }
 
 
-
+    [AllowAnonymous]
     [HttpGet]
     [ProducesResponseType<IReadOnlyCollection<GetCategoriesItemResponse>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
