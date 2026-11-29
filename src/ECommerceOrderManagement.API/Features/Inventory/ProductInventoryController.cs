@@ -6,6 +6,7 @@ using ECommerceOrderManagement.API.Features.Inventory.GetStockMovementHistory;
 using ECommerceOrderManagement.API.Features.Inventory.IncreaseStock;
 using ECommerceOrderManagement.API.Features.Inventory.ReleaseStock;
 using ECommerceOrderManagement.API.Features.Inventory.ReserveStock;
+using ECommerceOrderManagement.Application.Common.Authorization;
 using ECommerceOrderManagement.Application.Common.Pagination;
 using ECommerceOrderManagement.Application.Features.Inventory.ChangeReorderLevel;
 using ECommerceOrderManagement.Application.Features.Inventory.CreateInventoryItem;
@@ -16,10 +17,12 @@ using ECommerceOrderManagement.Application.Features.Inventory.IncreaseStock;
 using ECommerceOrderManagement.Application.Features.Inventory.ReleaseStock;
 using ECommerceOrderManagement.Application.Features.Inventory.ReserveStock;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ECommerceOrderManagement.API.Features.Inventory;
 
+[Authorize(Roles = ApplicationRoles.Admin)]
 [Route("api/products/{productId:guid}/inventory")]
 public sealed class ProductInventoryController(ISender sender) : BaseApiController
 {

@@ -2,6 +2,7 @@
 using ECommerceOrderManagement.API.Features.Catalog.Products.CreateProduct;
 using ECommerceOrderManagement.API.Features.Catalog.Products.GetProducts;
 using ECommerceOrderManagement.API.Features.Catalog.Products.UpdateProduct;
+using ECommerceOrderManagement.Application.Common.Authorization;
 using ECommerceOrderManagement.Application.Common.Pagination;
 using ECommerceOrderManagement.Application.Features.Catalog.Products.CreateProduct;
 using ECommerceOrderManagement.Application.Features.Catalog.Products.DeleteProduct;
@@ -9,10 +10,12 @@ using ECommerceOrderManagement.Application.Features.Catalog.Products.GetProductB
 using ECommerceOrderManagement.Application.Features.Catalog.Products.GetProducts;
 using ECommerceOrderManagement.Application.Features.Catalog.Products.UpdateProduct;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ECommerceOrderManagement.API.Features.Catalog.Products;
 
+[Authorize(Roles = ApplicationRoles.Admin)]
 [Route("api/products")]
 public sealed class ProductsController : BaseApiController
 {
@@ -43,6 +46,7 @@ public sealed class ProductsController : BaseApiController
     }
 
     [HttpGet("{productId:guid}")]
+    [AllowAnonymous]
     [ProducesResponseType<GetProductByIdResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -92,6 +96,7 @@ public sealed class ProductsController : BaseApiController
     }
 
     [HttpGet]
+    [AllowAnonymous]
     [ProducesResponseType<PagedResult<GetProductsItemResponse>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> GetProducts([FromQuery] GetProductsRequest request, CancellationToken cancellationToken)

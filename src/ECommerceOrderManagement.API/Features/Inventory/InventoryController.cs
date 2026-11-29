@@ -1,12 +1,15 @@
 ﻿using ECommerceOrderManagement.API.Common.Controllers;
 using ECommerceOrderManagement.API.Features.Inventory.GetInventoryList;
+using ECommerceOrderManagement.Application.Common.Authorization;
 using ECommerceOrderManagement.Application.Common.Pagination;
 using ECommerceOrderManagement.Application.Features.Inventory.GetInventoryList;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ECommerceOrderManagement.API.Features.Inventory;
 
+[Authorize(Roles = ApplicationRoles.Admin)]
 [Route("api/inventory")]
 public sealed class InventoryController(ISender sender) : BaseApiController
 {
