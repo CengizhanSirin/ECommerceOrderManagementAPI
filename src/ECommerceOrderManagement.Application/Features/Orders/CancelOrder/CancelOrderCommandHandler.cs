@@ -1,4 +1,6 @@
-﻿using ECommerceOrderManagement.Application.Common.Abstractions.Persistence;
+﻿using ECommerceOrderManagement.Application.Common.Abstractions.Authentication;
+using ECommerceOrderManagement.Application.Common.Abstractions.Persistence;
+using ECommerceOrderManagement.Application.Common.Authorization;
 using ECommerceOrderManagement.Application.Common.Messaging;
 using ECommerceOrderManagement.Application.Common.Results;
 using ECommerceOrderManagement.Application.Features.Inventory;
@@ -6,13 +8,21 @@ using ECommerceOrderManagement.Domain.Orders;
 
 namespace ECommerceOrderManagement.Application.Features.Orders.CancelOrder;
 
-internal sealed class CancelOrderCommandHandler(IOrderRepository orderRepository, IInventoryRepository inventoryRepository, IUnitOfWork unitOfWork) : ICommandHandler<CancelOrderCommand>
+internal sealed class CancelOrderCommandHandler(IOrderRepository orderRepository, IInventoryRepository inventoryRepository, IUnitOfWork unitOfWork, ICurrentUser currentUser) 
+    : ICommandHandler<CancelOrderCommand>
 {
     public async Task<Result> Handle(CancelOrderCommand command, CancellationToken cancellationToken)
     {
         var order = await orderRepository.GetByIdWithItemsAsync(command.OrderId, cancellationToken);
 
         if (order is null)
+        {
+            return Result.Failure(OrderErrors.NotFound(command.OrderId));
+        }
+
+        var isAdmin = currentUser.Roles.Contains(ApplicationRoles.Admin);
+
+        if (!isAdmin && order.CustomerId != currentUser.UserId)
         {
             return Result.Failure(OrderErrors.NotFound(command.OrderId));
         }
