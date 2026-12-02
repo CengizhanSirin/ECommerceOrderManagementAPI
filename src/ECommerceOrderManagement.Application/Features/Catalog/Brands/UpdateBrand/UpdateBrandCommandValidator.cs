@@ -4,9 +4,9 @@ namespace ECommerceOrderManagement.Application.Features.Catalog.Brands.UpdateBra
 
 public sealed class UpdateBrandCommandValidator : AbstractValidator<UpdateBrandCommand>
 {
-    private const int MaximumNameLength = 200;
-    private const int MaximumSlugLength = 200;
-    private const int MaximumDescriptionLength = 2000;
+    private const int MaximumNameLength = 150;
+    private const int MaximumSlugLength = 180;
+    private const int MaximumDescriptionLength = 1000;
     private const int MaximumLogoUrlLength = 2048;
 
     public UpdateBrandCommandValidator()

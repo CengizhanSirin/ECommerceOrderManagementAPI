@@ -4,9 +4,9 @@ namespace ECommerceOrderManagement.Application.Features.Catalog.Categories.Creat
 
 public sealed class CreateCategoryCommandValidator : AbstractValidator<CreateCategoryCommand>
 {
-    private const int MaximumNameLength = 200;
-    private const int MaximumSlugLength = 200;
-    private const int MaximumDescriptionLength = 2000;
+    private const int MaximumNameLength = 150;
+    private const int MaximumSlugLength = 180;
+    private const int MaximumDescriptionLength = 1000;
     private const int MaximumImageUrlLength = 2048;
 
     public CreateCategoryCommandValidator()
