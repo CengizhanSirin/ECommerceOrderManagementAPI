@@ -124,6 +124,27 @@ public sealed class InventoryItem : AggregateRoot
         _stockMovements.Add(stockMovement);
     }
 
+    public void ConfirmReservation(int quantity, string? reason = null)
+    {
+        EnsurePositiveQuantity(quantity);
+
+        if (quantity > ReservedQuantity)
+        {
+            throw new InvalidOperationException("The requested quantity exceeds the reserved stock.");
+        }
+
+        var quantityOnHandBefore = QuantityOnHand;
+        var reservedQuantityBefore = ReservedQuantity;
+
+        QuantityOnHand -= quantity;
+        ReservedQuantity -= quantity;
+
+        var stockMovement = StockMovement.Create(Id, ProductId, StockMovementType.Sale, quantity, quantityOnHandBefore, QuantityOnHand,
+            reservedQuantityBefore, ReservedQuantity, reason);
+
+        _stockMovements.Add(stockMovement);
+    }
+
     public void ChangeReorderLevel(int reorderLevel)
     {
         EnsureNonNegativeQuantity(reorderLevel, nameof(reorderLevel));
