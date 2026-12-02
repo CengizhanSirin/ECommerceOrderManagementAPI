@@ -1,8 +1,10 @@
 ﻿using ECommerceOrderManagement.Application.Common.Abstractions.Authentication;
 using ECommerceOrderManagement.Application.Common.Abstractions.Payments;
 using ECommerceOrderManagement.Application.Common.Abstractions.Persistence;
+using ECommerceOrderManagement.Application.Features.Inventory;
 using ECommerceOrderManagement.Application.Features.Orders;
 using ECommerceOrderManagement.Application.Features.Payments.ProcessPayment;
+using ECommerceOrderManagement.Domain.Inventory;
 using ECommerceOrderManagement.Domain.Orders;
 using ECommerceOrderManagement.Domain.Payments;
 using Moq;
@@ -22,6 +24,10 @@ public sealed class ProcessPaymentCommandHandlerTests
         var currentUserMock = new Mock<ICurrentUser>();
 
         var userId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+
+        var inventoryItem = CreateInventoryWithReservation(productId, quantityOnHand: 10, reservedQuantity: 2);
+        var inventoryRepositoryMock = CreateInventoryRepositoryMock(inventoryItem);
 
         var address = OrderAddress.Create(
             fullName: "Test Customer",
@@ -34,7 +40,7 @@ public sealed class ProcessPaymentCommandHandlerTests
 
         var items = new List<OrderItemSnapshot>
         {
-            new OrderItemSnapshot(Guid.NewGuid(), "Product A", "SKU-001", 100m, 2)
+            new OrderItemSnapshot(productId, "Product A", "SKU-001", 100m, 2)
         };
 
         var order = Order.Create(
@@ -83,7 +89,8 @@ public sealed class ProcessPaymentCommandHandlerTests
             paymentServiceMock.Object,
             unitOfWorkMock.Object,
             orderRepositoryMock.Object,
-            currentUserMock.Object);
+            currentUserMock.Object,
+            inventoryRepositoryMock.Object);
 
         // Act
         var result = await handler.Handle(command, CancellationToken.None);
@@ -93,6 +100,9 @@ public sealed class ProcessPaymentCommandHandlerTests
         Assert.Equal(OrderStatus.Paid, order.Status);
         Assert.NotEqual(Guid.Empty, result.Value.PaymentId);
         Assert.Equal("payment-001", result.Value.ProviderPaymentId);
+        Assert.Equal(8, inventoryItem.QuantityOnHand);
+        Assert.Equal(0, inventoryItem.ReservedQuantity);
+        Assert.Contains(inventoryItem.StockMovements, movement => movement.Type == StockMovementType.Sale && movement.Quantity == 2);
 
         paymentServiceMock.Verify(
 
@@ -129,6 +139,10 @@ public sealed class ProcessPaymentCommandHandlerTests
         var currentUserMock = new Mock<ICurrentUser>();
 
         var userId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+
+        var inventoryItem = CreateInventoryWithReservation(productId, quantityOnHand: 10, reservedQuantity: 2);
+        var inventoryRepositoryMock = CreateInventoryRepositoryMock(inventoryItem);
 
         var address = OrderAddress.Create(
             fullName: "Test Customer",
@@ -141,7 +155,7 @@ public sealed class ProcessPaymentCommandHandlerTests
 
         var items = new List<OrderItemSnapshot>
     {
-        new OrderItemSnapshot(Guid.NewGuid(), "Product A", "SKU-001", 100m, 2)
+        new OrderItemSnapshot(productId, "Product A", "SKU-001", 100m, 2)
     };
 
         var order = Order.Create(
@@ -192,7 +206,8 @@ public sealed class ProcessPaymentCommandHandlerTests
             paymentServiceMock.Object,
             unitOfWorkMock.Object,
             orderRepositoryMock.Object,
-            currentUserMock.Object);
+            currentUserMock.Object,
+            inventoryRepositoryMock.Object);
 
         // Act
         var result = await handler.Handle(command, CancellationToken.None);
@@ -201,6 +216,9 @@ public sealed class ProcessPaymentCommandHandlerTests
         Assert.True(result.IsFailure);
         Assert.Equal("Payment.Failed", result.Error.Code);
         Assert.Equal(OrderStatus.Pending, order.Status);
+        Assert.Equal(10, inventoryItem.QuantityOnHand);
+        Assert.Equal(2, inventoryItem.ReservedQuantity);
+        Assert.DoesNotContain(inventoryItem.StockMovements, movement => movement.Type == StockMovementType.Sale);
 
         paymentRepositoryMock.Verify(
 
@@ -226,6 +244,7 @@ public sealed class ProcessPaymentCommandHandlerTests
         var unitOfWorkMock = new Mock<IUnitOfWork>();
         var orderRepositoryMock = new Mock<IOrderRepository>();
         var currentUserMock = new Mock<ICurrentUser>();
+        var inventoryRepositoryMock = new Mock<IInventoryRepository>();
 
         var userId = Guid.NewGuid();
 
@@ -277,7 +296,8 @@ public sealed class ProcessPaymentCommandHandlerTests
             paymentServiceMock.Object,
             unitOfWorkMock.Object,
             orderRepositoryMock.Object,
-            currentUserMock.Object);
+            currentUserMock.Object,
+            inventoryRepositoryMock.Object);
 
         // Act
         var result = await handler.Handle(command, CancellationToken.None);
@@ -297,5 +317,98 @@ public sealed class ProcessPaymentCommandHandlerTests
             Times.Never());
 
         unitOfWorkMock.Verify(unitOfWork => unitOfWork.SaveChangesAsync(CancellationToken.None), Times.Never());
+    }
+
+    [Fact]
+    public async Task Handle_ShouldReturnFailureWithoutCallingPaymentService_WhenReservedStockIsInsufficient()
+    {
+        // Arrange
+        var paymentRepositoryMock = new Mock<IPaymentRepository>();
+        var paymentServiceMock = new Mock<IPaymentService>();
+        var unitOfWorkMock = new Mock<IUnitOfWork>();
+        var orderRepositoryMock = new Mock<IOrderRepository>();
+        var currentUserMock = new Mock<ICurrentUser>();
+
+        var userId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+
+        var inventoryItem = CreateInventoryWithReservation(productId, quantityOnHand: 10, reservedQuantity: 1);
+        var inventoryRepositoryMock = CreateInventoryRepositoryMock(inventoryItem);
+
+        var address = OrderAddress.Create(
+            fullName: "Test Customer",
+            phoneNumber: "05555555555",
+            country: "Türkiye",
+            city: "İstanbul",
+            district: "Ataşehir",
+            postalCode: "34758",
+            addressLine: "Test Mahallesi, Test Sokak No: 1");
+
+        var order = Order.Create(
+            userId,
+            "ORD-001",
+            address,
+            address,
+            [new OrderItemSnapshot(productId, "Product A", "SKU-001", 100m, 2)]);
+
+        var command = new ProcessPaymentCommand(
+            OrderId: order.Id,
+            CardHolderName: "Test Customer",
+            CardNumber: "4111111111111111",
+            ExpireMonth: "12",
+            ExpireYear: "2030",
+            Cvc: "123");
+
+        currentUserMock.Setup(user => user.UserId).Returns(userId);
+
+        orderRepositoryMock
+            .Setup(repository => repository.GetByIdAndCustomerIdWithItemsAsync(order.Id, userId, CancellationToken.None))
+            .ReturnsAsync(order);
+
+        paymentRepositoryMock
+            .Setup(repository => repository.ExistsSuccessfulPaymentByOrderIdAsync(order.Id, CancellationToken.None))
+            .ReturnsAsync(false);
+
+        var handler = new ProcessPaymentCommandHandler(
+            paymentRepositoryMock.Object,
+            paymentServiceMock.Object,
+            unitOfWorkMock.Object,
+            orderRepositoryMock.Object,
+            currentUserMock.Object,
+            inventoryRepositoryMock.Object);
+
+        // Act
+        var result = await handler.Handle(command, CancellationToken.None);
+
+        // Assert
+        Assert.True(result.IsFailure);
+        Assert.Equal("Orders.ReservationConflict", result.Error.Code);
+        Assert.Equal(OrderStatus.Pending, order.Status);
+
+        paymentServiceMock.Verify(
+            service => service.ProcessPaymentAsync(It.IsAny<PaymentRequest>(), It.IsAny<CancellationToken>()),
+            Times.Never());
+
+        unitOfWorkMock.Verify(unitOfWork => unitOfWork.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never());
+    }
+
+    private static InventoryItem CreateInventoryWithReservation(Guid productId, int quantityOnHand, int reservedQuantity)
+    {
+        var inventoryItem = InventoryItem.Create(productId, quantityOnHand, reorderLevel: 1);
+
+        inventoryItem.ReserveStock(reservedQuantity);
+
+        return inventoryItem;
+    }
+
+    private static Mock<IInventoryRepository> CreateInventoryRepositoryMock(params InventoryItem[] inventoryItems)
+    {
+        var inventoryRepositoryMock = new Mock<IInventoryRepository>();
+
+        inventoryRepositoryMock
+            .Setup(repository => repository.GetByProductIdsAsync(It.IsAny<IReadOnlyCollection<Guid>>(), CancellationToken.None))
+            .ReturnsAsync(inventoryItems);
+
+        return inventoryRepositoryMock;
     }
 }
