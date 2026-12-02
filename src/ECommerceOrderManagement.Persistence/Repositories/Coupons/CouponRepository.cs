@@ -16,7 +16,7 @@ internal sealed class CouponRepository(ApplicationDbContext dbContext) : Reposit
     {
         var normalizedCode = code.Trim().ToUpperInvariant();
 
-        await dbContext.Coupons
+        await DbContext.Coupons
             .FromSqlInterpolated($"""
             SELECT *FROM [discount].[Coupons] WITH (UPDLOCK, HOLDLOCK)WHERE [Code] = {normalizedCode} 
             """)
@@ -27,7 +27,7 @@ internal sealed class CouponRepository(ApplicationDbContext dbContext) : Reposit
 
     public async Task AddUsageAsync(CouponUsage usage, CancellationToken cancellationToken = default)
     {
-        await dbContext.CouponUsages.AddAsync(usage, cancellationToken);
+        await DbContext.CouponUsages.AddAsync(usage, cancellationToken);
     }
 
     public async Task<bool> ExistsByCodeAsync(string code, CancellationToken cancellationToken = default)
