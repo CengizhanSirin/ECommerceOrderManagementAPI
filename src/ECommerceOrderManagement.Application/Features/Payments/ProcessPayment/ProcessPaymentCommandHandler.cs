@@ -3,6 +3,7 @@ using ECommerceOrderManagement.Application.Common.Abstractions.Payments;
 using ECommerceOrderManagement.Application.Common.Abstractions.Persistence;
 using ECommerceOrderManagement.Application.Common.Messaging;
 using ECommerceOrderManagement.Application.Common.Results;
+using ECommerceOrderManagement.Application.Features.Inventory;
 using ECommerceOrderManagement.Application.Features.Orders;
 using ECommerceOrderManagement.Domain.Orders;
 using ECommerceOrderManagement.Domain.Payments;
@@ -10,7 +11,7 @@ using ECommerceOrderManagement.Domain.Payments;
 namespace ECommerceOrderManagement.Application.Features.Payments.ProcessPayment;
 
 internal sealed class ProcessPaymentCommandHandler(IPaymentRepository paymentRepository, IPaymentService paymentService, IUnitOfWork unitOfWork,
-    IOrderRepository orderRepository, ICurrentUser currentUser)
+    IOrderRepository orderRepository, ICurrentUser currentUser, IInventoryRepository inventoryRepository)
  : ICommandHandler<ProcessPaymentCommand, ProcessPaymentResponse>
 {
     public async Task<Result<ProcessPaymentResponse>> Handle(ProcessPaymentCommand command, CancellationToken cancellationToken)
@@ -32,6 +33,25 @@ internal sealed class ProcessPaymentCommandHandler(IPaymentRepository paymentRep
         if (order.Status != OrderStatus.Pending)
         {
             return Result<ProcessPaymentResponse>.Failure(PaymentErrors.OrderNotPayable(command.OrderId));
+        }
+
+        var productIds = order.Items.Select(item => item.ProductId).ToArray();
+
+        var inventoryItems = await inventoryRepository.GetByProductIdsAsync(productIds, cancellationToken);
+
+        var inventoryByProductId = inventoryItems.ToDictionary(item => item.ProductId);
+
+        foreach (var orderItem in order.Items)
+        {
+            if (!inventoryByProductId.TryGetValue(orderItem.ProductId, out var inventoryItem))
+            {
+                return Result<ProcessPaymentResponse>.Failure(OrderErrors.InventoryNotFound(orderItem.ProductId));
+            }
+
+            if (inventoryItem.ReservedQuantity < orderItem.Quantity)
+            {
+                return Result<ProcessPaymentResponse>.Failure(OrderErrors.ReservationConflict(orderItem.ProductId));
+            }
         }
 
         var payment = Payment.Create(command.OrderId, order.TotalAmount, PaymentMethod.CreditCard, paymentService.ProviderName);
@@ -95,6 +115,11 @@ internal sealed class ProcessPaymentCommandHandler(IPaymentRepository paymentRep
         payment.MarkAsSucceeded(paymentResult.ProviderPaymentId!);
 
         order.MarkAsPaid();
+
+        foreach (var orderItem in order.Items)
+        {
+            inventoryByProductId[orderItem.ProductId].ConfirmReservation(orderItem.Quantity, $"Sold with order {order.OrderNumber}.");
+        }
 
         await paymentRepository.AddAsync(payment, cancellationToken);
 

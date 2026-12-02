@@ -221,5 +221,73 @@ public sealed class InventoryItemTests
         Assert.Single(inventoryItem.StockMovements);
     }
 
+    [Fact]
+    public void ConfirmReservation_ShouldDecreaseOnHandAndReservedQuantity_WhenReservedStockIsSufficient()
+    {
+        // Arrange
+        var inventoryItem = InventoryItem.Create(
+            productId: Guid.NewGuid(),
+            initialQuantity: 10,
+            reorderLevel: 2);
 
+        inventoryItem.ReserveStock(4);
+
+        // Act
+        inventoryItem.ConfirmReservation(3);
+
+        // Assert
+        Assert.Equal(7, inventoryItem.QuantityOnHand);
+        Assert.Equal(1, inventoryItem.ReservedQuantity);
+        Assert.Equal(6, inventoryItem.AvailableQuantity);
+
+        var saleMovement = Assert.Single(
+            inventoryItem.StockMovements,
+            movement => movement.Type == StockMovementType.Sale);
+
+        Assert.Equal(3, saleMovement.Quantity);
+        Assert.Equal(10, saleMovement.QuantityOnHandBefore);
+        Assert.Equal(7, saleMovement.QuantityOnHandAfter);
+        Assert.Equal(4, saleMovement.ReservedQuantityBefore);
+        Assert.Equal(1, saleMovement.ReservedQuantityAfter);
+    }
+
+    [Fact]
+    public void ConfirmReservation_ShouldThrowInvalidOperationException_WhenQuantityExceedsReservedStock()
+    {
+        // Arrange
+        var inventoryItem = InventoryItem.Create(
+            productId: Guid.NewGuid(),
+            initialQuantity: 10,
+            reorderLevel: 2);
+
+        inventoryItem.ReserveStock(2);
+
+        // Act & Assert
+        Assert.Throws<InvalidOperationException>(() => inventoryItem.ConfirmReservation(3));
+
+        Assert.Equal(10, inventoryItem.QuantityOnHand);
+        Assert.Equal(2, inventoryItem.ReservedQuantity);
+
+        Assert.Single(inventoryItem.StockMovements);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void ConfirmReservation_ShouldThrowArgumentOutOfRangeException_WhenQuantityIsNotPositive(int quantity)
+    {
+        // Arrange
+        var inventoryItem = InventoryItem.Create(
+            productId: Guid.NewGuid(),
+            initialQuantity: 10,
+            reorderLevel: 2);
+
+        inventoryItem.ReserveStock(2);
+
+        // Act & Assert
+        Assert.Throws<ArgumentOutOfRangeException>(() => inventoryItem.ConfirmReservation(quantity));
+
+        Assert.Equal(10, inventoryItem.QuantityOnHand);
+        Assert.Equal(2, inventoryItem.ReservedQuantity);
+    }
 }
