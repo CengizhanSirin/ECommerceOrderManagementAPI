@@ -18,6 +18,8 @@ builder.Services.AddProblemDetails();
 
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
+builder.Services.AddCorsExt(builder.Configuration);
+
 var app = builder.Build();
 
 if (builder.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup"))
@@ -25,6 +27,8 @@ if (builder.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup"))
     await app.Services.ApplyPersistenceMigrationsAsync();
     await app.Services.ApplyIdentityMigrationsAsync();
 }
+
+await app.Services.SeedAdminUserAsync();
 
 app.UseExceptionHandler();
 
@@ -34,6 +38,8 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+
+app.UseCorsExt();
 
 app.UseAuthentication();
 

@@ -61,6 +61,9 @@ services:
       Email__Password: ${EMAIL_PASSWORD}
       Email__FromEmail: ${EMAIL_FROM_EMAIL}
 
+      AdminUser__Email: ${ADMIN_EMAIL}
+      AdminUser__Password: ${ADMIN_PASSWORD}
+
       RabbitMq__HostName: rabbitmq
       RabbitMq__Port: 5672
       RabbitMq__UserName: ${RABBITMQ_USERNAME}
