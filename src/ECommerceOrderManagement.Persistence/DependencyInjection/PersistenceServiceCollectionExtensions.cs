@@ -6,6 +6,7 @@ using ECommerceOrderManagement.Application.Features.Catalog.Brands;
 using ECommerceOrderManagement.Application.Features.Catalog.Categories;
 using ECommerceOrderManagement.Application.Features.Catalog.Products;
 using ECommerceOrderManagement.Application.Features.Coupons;
+using ECommerceOrderManagement.Application.Features.Dashboard;
 using ECommerceOrderManagement.Application.Features.Inventory;
 using ECommerceOrderManagement.Application.Features.Orders;
 using ECommerceOrderManagement.Application.Features.ShoppingCarts;
@@ -18,6 +19,7 @@ using ECommerceOrderManagement.Persistence.Repositories.Catalog;
 using ECommerceOrderManagement.Persistence.Repositories.Catalog.Queries;
 using ECommerceOrderManagement.Persistence.Repositories.Coupons;
 using ECommerceOrderManagement.Persistence.Repositories.Coupons.Queries;
+using ECommerceOrderManagement.Persistence.Repositories.Dashboard.Queries;
 using ECommerceOrderManagement.Persistence.Repositories.Inventory;
 using ECommerceOrderManagement.Persistence.Repositories.Inventory.Queries;
 using ECommerceOrderManagement.Persistence.Repositories.Orders;
@@ -62,6 +64,7 @@ public static class PersistenceServiceCollectionExtensions
         services.AddScoped<IShoppingCartQueries, ShoppingCartQueries>();
         services.AddScoped<ICouponQueries, CouponQueries>();
         services.AddScoped<IOutboxQueries, OutboxQueries>();
+        services.AddScoped<IDashboardQueries, DashboardQueries>();
 
         services.AddScoped<IUnitOfWork, ECommerceOrderManagement.Persistence.UnitOfWork.UnitOfWork>();
 
