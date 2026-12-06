@@ -59,9 +59,14 @@ internal sealed class OrderQueries(ApplicationDbContext dbContext) : IOrderQueri
             .SingleOrDefaultAsync(cancellationToken);
     }
 
-    public async Task<PagedResult<GetOrdersItemResponse>> GetPagedAsync(GetOrdersQuery query, Guid customerId, CancellationToken cancellationToken = default)
+    public async Task<PagedResult<GetOrdersItemResponse>> GetPagedAsync(GetOrdersQuery query, Guid? customerId, CancellationToken cancellationToken = default)
     {
-        IQueryable<Order> ordersQuery = dbContext.Orders.AsNoTracking().Where(order => order.CustomerId == customerId);
+        IQueryable<Order> ordersQuery = dbContext.Orders.AsNoTracking();
+
+        if (customerId.HasValue)
+        {
+            ordersQuery = ordersQuery.Where(order => order.CustomerId == customerId.Value);
+        }
 
         if (!string.IsNullOrWhiteSpace(query.SearchTerm))
         {
