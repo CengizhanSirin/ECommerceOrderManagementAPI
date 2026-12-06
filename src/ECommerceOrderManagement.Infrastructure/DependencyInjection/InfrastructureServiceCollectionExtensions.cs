@@ -109,6 +109,8 @@ public static class InfrastructureServiceCollectionExtensions
 
         services.Configure<IyzicoOptions>(configuration.GetSection(IyzicoOptions.SectionName));
 
+        services.Configure<AdminUserOptions>(configuration.GetSection(AdminUserOptions.SectionName));
+
         services.AddOptions<EmailOptions>()
             .Bind(configuration.GetSection(EmailOptions.SectionName))
             .Validate(
