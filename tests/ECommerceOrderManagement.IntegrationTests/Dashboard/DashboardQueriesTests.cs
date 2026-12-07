@@ -1,5 +1,6 @@
 ﻿using ECommerceOrderManagement.Domain.Orders;
 using ECommerceOrderManagement.Persistence.Contexts;
+using ECommerceOrderManagement.Persistence.Notifications;
 using ECommerceOrderManagement.Persistence.Repositories.Dashboard.Queries;
 using Microsoft.EntityFrameworkCore;
 
@@ -28,8 +29,21 @@ public sealed class DashboardQueriesTests
             [new OrderItemSnapshot(Guid.NewGuid(), "Dashboard Product", "DASH-SKU", unitPrice, 1)]);
     }
 
+    private static FailedNotification CreateFailedNotification()
+    {
+        return new FailedNotification(
+            type: "DashboardTestNotification",
+            referenceId: Guid.NewGuid(),
+            orderId: Guid.NewGuid(),
+            orderNumber: "DASH-FAILED",
+            recipientEmail: "dashboard@test.local",
+            payload: "{\"test\":true}",
+            error: "SMTP failed.",
+            failedAtUtc: DateTime.UtcNow);
+    }
+
     [Fact]
-    public async Task GetSummaryAsync_ShouldCountRevenueOnlyForPaidAndLaterStatuses()
+    public async Task GetSummaryAsync_ShouldCalculateSummaryFromOrderAndNotificationStatuses()
     {
         var connectionString = Environment.GetEnvironmentVariable("ECOMMERCE_INTEGRATION_TEST_CONNECTION_STRING");
 
@@ -65,6 +79,13 @@ public sealed class DashboardQueriesTests
 
             context.Orders.AddRange(pendingOrder, paidOrder, deliveredOrder, cancelledOrder);
 
+            var failedNotification = CreateFailedNotification();
+
+            var resolvedNotification = CreateFailedNotification();
+            resolvedNotification.MarkAsResolved(DateTime.UtcNow);
+
+            context.FailedNotifications.AddRange(failedNotification, resolvedNotification);
+
             await context.SaveChangesAsync();
 
             // Act
@@ -76,6 +97,7 @@ public sealed class DashboardQueriesTests
             Assert.Equal(1, after.PaidOrders - before.PaidOrders);
             Assert.Equal(1, after.DeliveredOrders - before.DeliveredOrders);
             Assert.Equal(1, after.CancelledOrders - before.CancelledOrders);
+            Assert.Equal(1, after.FailedNotifications - before.FailedNotifications);
 
             // Ciro: sadece ödenmiş (200) ve teslim edilmiş (300) siparişler. Bekleyen (100) ve iptal (400) sayılmaz.
             Assert.Equal(500m, after.TotalRevenue - before.TotalRevenue);
