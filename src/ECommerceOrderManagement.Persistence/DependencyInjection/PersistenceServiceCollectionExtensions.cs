@@ -1,4 +1,5 @@
-﻿using ECommerceOrderManagement.Application.Common.Abstractions.Outbox;
+﻿using ECommerceOrderManagement.Application.Common.Abstractions.Notifications;
+using ECommerceOrderManagement.Application.Common.Abstractions.Outbox;
 using ECommerceOrderManagement.Application.Common.Abstractions.Payments;
 using ECommerceOrderManagement.Application.Common.Abstractions.Persistence;
 using ECommerceOrderManagement.Application.Features.Addresses;
@@ -12,6 +13,7 @@ using ECommerceOrderManagement.Application.Features.Orders;
 using ECommerceOrderManagement.Application.Features.ShoppingCarts;
 using ECommerceOrderManagement.Persistence.Contexts;
 using ECommerceOrderManagement.Persistence.Interceptors;
+using ECommerceOrderManagement.Persistence.Notifications;
 using ECommerceOrderManagement.Persistence.Outbox;
 using ECommerceOrderManagement.Persistence.Repositories.Addresses;
 using ECommerceOrderManagement.Persistence.Repositories.Addresses.Queries;
@@ -54,6 +56,7 @@ public static class PersistenceServiceCollectionExtensions
         services.AddScoped<IPaymentRepository, PaymentRepository>();
         services.AddScoped<ICouponRepository, CouponRepository>();
         services.AddScoped<IOutboxRepository, OutboxRepository>();
+        services.AddScoped<IFailedNotificationRepository, FailedNotificationRepository>();
 
         services.AddScoped<IProductQueries, ProductQueries>();
         services.AddScoped<ICategoryQueries, CategoryQueries>();

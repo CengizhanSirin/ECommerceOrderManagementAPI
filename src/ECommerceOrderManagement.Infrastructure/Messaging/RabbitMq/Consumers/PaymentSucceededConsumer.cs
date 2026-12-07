@@ -1,5 +1,7 @@
 ﻿using ECommerceOrderManagement.Application.Common.Abstractions.Email;
 using ECommerceOrderManagement.Application.Common.Abstractions.Identity;
+using ECommerceOrderManagement.Application.Common.Abstractions.Notifications;
+using ECommerceOrderManagement.Application.Common.Abstractions.Persistence;
 using ECommerceOrderManagement.Application.Features.Orders;
 using ECommerceOrderManagement.Domain.Payments.Events;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,12 +22,15 @@ internal sealed class PaymentSucceededConsumer : BackgroundService
     private readonly ILogger<PaymentSucceededConsumer> _logger;
     private readonly IServiceScopeFactory _scopeFactory;
 
-    public PaymentSucceededConsumer(RabbitMqConnection rabbitMqConnection, IOptions<RabbitMqOptions> options, ILogger<PaymentSucceededConsumer> logger, IServiceScopeFactory scopeFactory)
+    private readonly TimeProvider _timeProvider;
+
+    public PaymentSucceededConsumer(RabbitMqConnection rabbitMqConnection, IOptions<RabbitMqOptions> options, ILogger<PaymentSucceededConsumer> logger, IServiceScopeFactory scopeFactory, TimeProvider timeProvider)
     {
         _rabbitMqConnection = rabbitMqConnection;
         _options = options.Value;
         _logger = logger;
         _scopeFactory = scopeFactory;
+        _timeProvider = timeProvider;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -101,6 +106,8 @@ internal sealed class PaymentSucceededConsumer : BackgroundService
 
             var payload = Encoding.UTF8.GetString(body);
 
+            Exception? lastException = null;
+
             for (var attempt = 1; attempt <= _options.ConsumerMaxRetryCount; attempt++)
             {
                 try
@@ -116,6 +123,8 @@ internal sealed class PaymentSucceededConsumer : BackgroundService
                         eventArgs.DeliveryTag,
                         attempt);
 
+                    await TryMarkFailedNotificationAsResolvedAsync(payload, stoppingToken);
+
                     return;
                 }
                 catch (OperationCanceledException)
@@ -125,6 +134,8 @@ internal sealed class PaymentSucceededConsumer : BackgroundService
                 }
                 catch (Exception exception)
                 {
+                    lastException = exception;
+
                     _logger.LogWarning(
                         exception,
                         "RabbitMQ message {DeliveryTag} failed on attempt {Attempt}/{MaxRetryCount}.",
@@ -137,6 +148,32 @@ internal sealed class PaymentSucceededConsumer : BackgroundService
                         await Task.Delay(TimeSpan.FromSeconds(_options.ConsumerRetryDelaySeconds), stoppingToken);
                     }
                 }
+            }
+
+            try
+            {
+                await RecordFailedNotificationAsync(payload, lastException?.Message ?? "Unknown error.", stoppingToken);
+
+                await channel.BasicAckAsync(
+                    deliveryTag: eventArgs.DeliveryTag,
+                    multiple: false,
+                    cancellationToken: stoppingToken);
+
+                _logger.LogWarning(
+                    "RabbitMQ message {DeliveryTag} failed after {MaxRetryCount} attempts and was saved as a failed notification. It can be retried from the admin panel.",
+                    eventArgs.DeliveryTag,
+                    _options.ConsumerMaxRetryCount);
+
+                return;
+            }
+            catch (OperationCanceledException)
+                when (stoppingToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception recordException)
+            {
+                _logger.LogError(recordException, "Failed notification for RabbitMQ message {DeliveryTag} could not be saved.", eventArgs.DeliveryTag);
             }
 
             await channel.BasicNackAsync(
@@ -169,9 +206,94 @@ internal sealed class PaymentSucceededConsumer : BackgroundService
         }
     }
 
+    private async Task RecordFailedNotificationAsync(string payload, string error, CancellationToken cancellationToken)
+    {
+        var domainEvent = JsonSerializer.Deserialize<PaymentSucceededDomainEvent>(payload)
+            ?? throw new InvalidOperationException("Payment succeeded event payload could not be deserialized.");
 
+        await using var scope = _scopeFactory.CreateAsyncScope();
 
+        var (orderNumber, recipientEmail) = await TryGetOrderAndRecipientAsync(scope.ServiceProvider, domainEvent.OrderId, cancellationToken);
 
+        var repository = scope.ServiceProvider.GetRequiredService<IFailedNotificationRepository>();
+
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+
+        await repository.RegisterFailureAsync(
+            new FailedNotificationFailure(
+                Type: nameof(PaymentSucceededDomainEvent),
+                ReferenceId: domainEvent.PaymentId,
+                OrderId: domainEvent.OrderId,
+                OrderNumber: orderNumber,
+                RecipientEmail: recipientEmail,
+                Payload: payload,
+                Error: error,
+                FailedAtUtc: _timeProvider.GetUtcNow().UtcDateTime),
+            cancellationToken);
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
+    private async Task TryMarkFailedNotificationAsResolvedAsync(string payload, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var domainEvent = JsonSerializer.Deserialize<PaymentSucceededDomainEvent>(payload);
+
+            if (domainEvent is null)
+            {
+                return;
+            }
+
+            await using var scope = _scopeFactory.CreateAsyncScope();
+
+            var repository = scope.ServiceProvider.GetRequiredService<IFailedNotificationRepository>();
+
+            var resolved = await repository.MarkAsResolvedAsync(
+                nameof(PaymentSucceededDomainEvent),
+                domainEvent.PaymentId,
+                _timeProvider.GetUtcNow().UtcDateTime,
+                cancellationToken);
+
+            if (resolved)
+            {
+                await scope.ServiceProvider.GetRequiredService<IUnitOfWork>().SaveChangesAsync(cancellationToken);
+
+                _logger.LogInformation("Failed notification for payment {PaymentId} was resolved.", domainEvent.PaymentId);
+            }
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogError(exception, "Failed notification could not be marked as resolved.");
+        }
+    }
+
+    private async Task<(string? OrderNumber, string? RecipientEmail)> TryGetOrderAndRecipientAsync(IServiceProvider serviceProvider, Guid orderId, CancellationToken cancellationToken)
+    {
+        string? orderNumber = null;
+
+        try
+        {
+            var order = await serviceProvider.GetRequiredService<IOrderQueries>().GetByIdAsync(orderId, cancellationToken);
+
+            if (order is null)
+            {
+                return (null, null);
+            }
+
+            orderNumber = order.OrderNumber;
+
+            var customer = await serviceProvider.GetRequiredService<IIdentityService>().GetUserByIdAsync(order.CustomerId, cancellationToken);
+
+            return (orderNumber, customer?.Email);
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogWarning(exception, "Order details for failed notification could not be loaded.");
+
+            return (orderNumber, null);
+        }
+    }
 
     private async Task ProcessMessageAsync(string payload, CancellationToken cancellationToken)
     {

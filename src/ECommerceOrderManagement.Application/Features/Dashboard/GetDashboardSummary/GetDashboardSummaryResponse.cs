@@ -12,4 +12,5 @@ public sealed record GetDashboardSummaryResponse(
     int TotalProducts,
     int ActiveProducts,
     int LowStockProducts,
-    int OutOfStockProducts);
+    int OutOfStockProducts,
+    int FailedNotifications);

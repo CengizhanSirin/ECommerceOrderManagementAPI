@@ -1,4 +1,5 @@
-﻿using ECommerceOrderManagement.Application.Features.Dashboard;
+﻿using ECommerceOrderManagement.Application.Common.Abstractions.Notifications;
+using ECommerceOrderManagement.Application.Features.Dashboard;
 using ECommerceOrderManagement.Application.Features.Dashboard.GetDashboardSummary;
 using ECommerceOrderManagement.Domain.Orders;
 using ECommerceOrderManagement.Persistence.Contexts;
@@ -47,6 +48,9 @@ internal sealed class DashboardQueries(ApplicationDbContext dbContext) : IDashbo
             .AsNoTracking()
             .CountAsync(item => item.QuantityOnHand - item.ReservedQuantity == 0, cancellationToken);
 
+        var failedNotifications = await dbContext.FailedNotifications
+            .AsNoTracking()
+            .CountAsync(item => item.Status == FailedNotificationStatus.Failed, cancellationToken);
 
         return new GetDashboardSummaryResponse(
             TotalOrders: orderStats.Sum(stat => stat.Count),
@@ -60,6 +64,8 @@ internal sealed class DashboardQueries(ApplicationDbContext dbContext) : IDashbo
             TotalProducts: totalProducts,
             ActiveProducts: activeProducts,
             LowStockProducts: lowStockProducts,
-            OutOfStockProducts: outOfStockProducts);
+            OutOfStockProducts: outOfStockProducts,
+            FailedNotifications: failedNotifications
+        );
     }
 }

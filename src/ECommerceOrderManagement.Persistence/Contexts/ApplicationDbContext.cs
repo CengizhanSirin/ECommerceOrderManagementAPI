@@ -6,6 +6,7 @@ using ECommerceOrderManagement.Domain.Inventory;
 using ECommerceOrderManagement.Domain.Orders;
 using ECommerceOrderManagement.Domain.Payments;
 using ECommerceOrderManagement.Domain.ShoppingCarts;
+using ECommerceOrderManagement.Persistence.Notifications;
 using ECommerceOrderManagement.Persistence.Outbox;
 using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
@@ -33,6 +34,7 @@ public sealed class ApplicationDbContext : DbContext
     public DbSet<Coupon> Coupons => Set<Coupon>();
     public DbSet<CouponUsage> CouponUsages => Set<CouponUsage>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
+    public DbSet<FailedNotification> FailedNotifications => Set<FailedNotification>();
 
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
