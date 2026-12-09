@@ -35,7 +35,6 @@ public sealed record Error
 
     public static Error Failure(string code, string description) => new(code, description, ErrorType.Failure);
 
-
     public static Error Validation(IReadOnlyCollection<ValidationError> validationErrors)
     {
         ArgumentNullException.ThrowIfNull(validationErrors);
@@ -55,4 +54,6 @@ public sealed record Error
     public static Error Unauthorized(string code, string description) => new(code, description, ErrorType.Unauthorized);
 
     public static Error Forbidden(string code, string description) => new(code, description, ErrorType.Forbidden);
+
+    public static Error ServiceUnavailable(string code, string description) => new(code, description, ErrorType.ServiceUnavailable);
 }
