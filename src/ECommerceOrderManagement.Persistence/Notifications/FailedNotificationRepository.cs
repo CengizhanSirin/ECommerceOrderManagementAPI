@@ -43,4 +43,46 @@ internal sealed class FailedNotificationRepository(ApplicationDbContext dbContex
 
         notification.RegisterFailure(failure.Error, failure.FailedAtUtc);
     }
+
+    public async Task<bool> MarkAsRetryingAsync(Guid id, DateTime retriedAtUtc, CancellationToken cancellationToken = default)
+    {
+        var notification = await dbContext.FailedNotifications.SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
+
+        if (notification is null)
+        {
+            return false;
+        }
+
+        notification.MarkAsRetrying(retriedAtUtc);
+
+        return true;
+    }
+
+    public async Task<bool> DismissAsync(Guid id, DateTime dismissedAtUtc, CancellationToken cancellationToken = default)
+    {
+        var notification = await dbContext.FailedNotifications.SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
+
+        if (notification is null)
+        {
+            return false;
+        }
+
+        notification.Dismiss(dismissedAtUtc);
+
+        return true;
+    }
+
+    public async Task<bool> RegisterRetryFailureAsync(Guid id, string error, DateTime failedAtUtc, CancellationToken cancellationToken = default)
+    {
+        var notification = await dbContext.FailedNotifications.SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
+
+        if (notification is null)
+        {
+            return false;
+        }
+
+        notification.RegisterFailure(error, failedAtUtc);
+
+        return true;
+    }
 }

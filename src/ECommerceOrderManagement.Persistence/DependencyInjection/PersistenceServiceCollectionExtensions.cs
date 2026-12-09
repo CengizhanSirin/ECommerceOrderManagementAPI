@@ -9,6 +9,7 @@ using ECommerceOrderManagement.Application.Features.Catalog.Products;
 using ECommerceOrderManagement.Application.Features.Coupons;
 using ECommerceOrderManagement.Application.Features.Dashboard;
 using ECommerceOrderManagement.Application.Features.Inventory;
+using ECommerceOrderManagement.Application.Features.Notifications;
 using ECommerceOrderManagement.Application.Features.Orders;
 using ECommerceOrderManagement.Application.Features.ShoppingCarts;
 using ECommerceOrderManagement.Persistence.Contexts;
@@ -68,6 +69,7 @@ public static class PersistenceServiceCollectionExtensions
         services.AddScoped<ICouponQueries, CouponQueries>();
         services.AddScoped<IOutboxQueries, OutboxQueries>();
         services.AddScoped<IDashboardQueries, DashboardQueries>();
+        services.AddScoped<IFailedNotificationQueries, FailedNotificationQueries>();
 
         services.AddScoped<IUnitOfWork, ECommerceOrderManagement.Persistence.UnitOfWork.UnitOfWork>();
 

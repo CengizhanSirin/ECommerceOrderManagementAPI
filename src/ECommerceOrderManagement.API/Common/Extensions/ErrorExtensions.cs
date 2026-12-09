@@ -21,6 +21,8 @@ public static class ErrorExtensions
 
             ErrorType.Failure => StatusCodes.Status400BadRequest,
 
+            ErrorType.ServiceUnavailable => StatusCodes.Status503ServiceUnavailable,
+
             _ => StatusCodes.Status500InternalServerError
         };
 
