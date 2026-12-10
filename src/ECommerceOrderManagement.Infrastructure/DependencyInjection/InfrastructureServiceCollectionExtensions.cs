@@ -168,6 +168,9 @@ public static class InfrastructureServiceCollectionExtensions
                 "RabbitMQ RoutingKey is required.")
             .ValidateOnStart();
 
+        services.AddHealthChecks()
+            .AddDbContextCheck<IdentityDbContext>("identity-database", tags: ["database"])
+            .AddCheck<RabbitMqHealthCheck>("rabbitmq", timeout: TimeSpan.FromSeconds(5), tags: ["messaging"]);
 
         services.AddSingleton<RabbitMqConnection>();
         services.AddSingleton<IMessagePublisher, RabbitMqPublisher>();
