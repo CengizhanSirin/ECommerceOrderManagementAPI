@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ECommerceOrderManagement.IntegrationTests.Orders;
 
+[Collection(DatabaseCollection.Name)]
 public sealed class OrderConcurrencyTests
 {
     [Fact]
