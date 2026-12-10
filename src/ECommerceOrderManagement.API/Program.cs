@@ -47,4 +47,6 @@ app.UseAuthorization();
 
 app.MapControllers();
 
+app.MapHealthChecksExt();
+
 app.Run();

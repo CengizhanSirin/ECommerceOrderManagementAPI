@@ -81,6 +81,8 @@ public static class PersistenceServiceCollectionExtensions
                 options.UseSqlServer(connectionString).AddInterceptors(interceptor);
             });
 
+        services.AddHealthChecks().AddDbContextCheck<ApplicationDbContext>("application-database", tags: ["database"]);
+
         return services;
     }
 }
