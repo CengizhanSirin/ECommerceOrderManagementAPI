@@ -6,6 +6,7 @@ using Xunit;
 
 namespace ECommerceOrderManagement.IntegrationTests.Inventory;
 
+[Collection(DatabaseCollection.Name)]
 public sealed class InventoryConcurrencyTests
 {
     private static readonly Guid ProductId = Guid.Parse("6a4d9e38-7f7c-43ae-8391-e3e5f1868d44");

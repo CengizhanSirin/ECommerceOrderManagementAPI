@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace ECommerceOrderManagement.IntegrationTests.Authentication;
 
+[Collection(DatabaseCollection.Name)]
 public sealed class RefreshTokenConcurrencyTests
 {
     [Fact]

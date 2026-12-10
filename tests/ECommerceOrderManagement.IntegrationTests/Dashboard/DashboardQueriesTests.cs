@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ECommerceOrderManagement.IntegrationTests.Dashboard;
 
+[Collection(DatabaseCollection.Name)]
 public sealed class DashboardQueriesTests
 {
     private static OrderAddress CreateAddress()
