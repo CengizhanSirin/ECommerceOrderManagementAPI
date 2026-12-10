@@ -20,6 +20,8 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
 builder.Services.AddCorsExt(builder.Configuration);
 
+builder.Services.AddRateLimitingExt();
+
 var app = builder.Build();
 
 if (builder.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup"))
@@ -40,6 +42,8 @@ if (app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 
 app.UseCorsExt();
+
+app.UseRateLimiter();
 
 app.UseAuthentication();
 

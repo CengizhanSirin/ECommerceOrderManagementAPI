@@ -1,4 +1,5 @@
 ﻿using ECommerceOrderManagement.API.Common.Controllers;
+using ECommerceOrderManagement.API.Common.Extensions;
 using ECommerceOrderManagement.API.Features.Authentication.Login;
 using ECommerceOrderManagement.API.Features.Authentication.Logout;
 using ECommerceOrderManagement.API.Features.Authentication.Refresh;
@@ -11,6 +12,7 @@ using ECommerceOrderManagement.Application.Features.Authentication.Register;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace ECommerceOrderManagement.API.Features.Authentication;
 
@@ -18,6 +20,8 @@ namespace ECommerceOrderManagement.API.Features.Authentication;
 public sealed class AuthenticationController(ISender sender) : BaseApiController
 {
     [HttpPost("register")]
+    [EnableRateLimiting(RateLimitingExtensions.AuthPolicy)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     [ProducesResponseType<RegisterResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
@@ -38,6 +42,8 @@ public sealed class AuthenticationController(ISender sender) : BaseApiController
 
 
     [HttpPost("login")]
+    [EnableRateLimiting(RateLimitingExtensions.LoginPolicy)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     [ProducesResponseType<LoginResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
@@ -66,6 +72,8 @@ public sealed class AuthenticationController(ISender sender) : BaseApiController
 
 
     [HttpPost("refresh")]
+    [EnableRateLimiting(RateLimitingExtensions.AuthPolicy)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     [ProducesResponseType<RefreshResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
