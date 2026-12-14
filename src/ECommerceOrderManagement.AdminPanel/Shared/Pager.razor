@@ -1,0 +1,39 @@
+@if (TotalPages > 1)
+{
+    <nav class="d-flex justify-content-between align-items-center mt-3">
+        <span class="text-muted small">Toplam @TotalCount kayıt · Sayfa @PageNumber / @TotalPages</span>
+
+        <ul class="pagination pagination-sm mb-0">
+            <li class="page-item @(PageNumber <= 1 ? "disabled" : null)">
+                <button class="page-link" @onclick="() => ChangePageAsync(PageNumber - 1)">Önceki</button>
+            </li>
+            <li class="page-item @(PageNumber >= TotalPages ? "disabled" : null)">
+                <button class="page-link" @onclick="() => ChangePageAsync(PageNumber + 1)">Sonraki</button>
+            </li>
+        </ul>
+    </nav>
+}
+else if (TotalCount > 0)
+{
+    <p class="text-muted small mt-3">Toplam @TotalCount kayıt</p>
+}
+
+@code {
+    [Parameter] public int PageNumber { get; set; }
+
+    [Parameter] public int TotalPages { get; set; }
+
+    [Parameter] public int TotalCount { get; set; }
+
+    [Parameter] public EventCallback<int> OnPageChanged { get; set; }
+
+    private async Task ChangePageAsync(int newPage)
+    {
+        if (newPage < 1 || newPage > TotalPages)
+        {
+            return;
+        }
+
+        await OnPageChanged.InvokeAsync(newPage);
+    }
+}
