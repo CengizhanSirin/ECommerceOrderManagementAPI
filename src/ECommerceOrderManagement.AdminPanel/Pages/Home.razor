@@ -1,0 +1,142 @@
+﻿@page "/"
+@inject DashboardService DashboardService
+
+<PageTitle>Dashboard · Admin Paneli</PageTitle>
+
+<div class="page-header">
+    <h1>Dashboard</h1>
+    <button class="btn btn-sm btn-outline-secondary" @onclick="LoadAsync" disabled="@isLoading">Yenile</button>
+</div>
+
+<StatusMessage Message="@errorMessage" OnClose="() => errorMessage = null" />
+
+@if (isLoading && summary is null)
+{
+    <p class="text-muted">Yükleniyor...</p>
+}
+else if (summary is not null)
+{
+    @if (summary.FailedNotifications > 0)
+    {
+        <div class="alert alert-warning d-flex justify-content-between align-items-center">
+            <span><strong>@summary.FailedNotifications</strong> bildirim gönderilemedi ve müdahale bekliyor.</span>
+            <a class="btn btn-sm btn-warning" href="notifications">Bildirimlere git</a>
+        </div>
+    }
+
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-lg-3">
+            <div class="card stat-card h-100">
+                <div class="card-body">
+                    <div class="stat-label">Toplam Ciro</div>
+                    <div class="stat-value">@summary.TotalRevenue.ToString("N2") ₺</div>
+                    <div class="small text-muted">Ödenmiş ve iptal edilmemiş siparişler</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="card stat-card h-100">
+                <div class="card-body">
+                    <div class="stat-label">Toplam Sipariş</div>
+                    <div class="stat-value">@summary.TotalOrders</div>
+                    <a href="orders" class="small">Siparişlere git</a>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="card stat-card h-100 border-info">
+                <div class="card-body">
+                    <div class="stat-label">Hazırlanmayı Bekleyen</div>
+                    <div class="stat-value">@summary.PaidOrders</div>
+                    <a href="orders?status=@((int)OrderStatus.Paid)" class="small">Ödenmiş siparişler</a>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="card stat-card h-100 @(summary.LowStockProducts > 0 ? "border-warning" : null)">
+                <div class="card-body">
+                    <div class="stat-label">Kritik Stok</div>
+                    <div class="stat-value">@summary.LowStockProducts</div>
+                    <a href="inventory?lowStock=true" class="small">Düşük stoklu ürünler</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-12 col-lg-7">
+            <div class="card h-100">
+                <div class="card-header">Sipariş Durumları</div>
+                <ul class="list-group list-group-flush">
+                    @foreach (var (status, count) in OrderCounts)
+                    {
+                        <li class="list-group-item d-flex justify-content-between align-items-center">
+                            <a href="orders?status=@((int)status)" class="text-decoration-none">
+                                <OrderStatusBadge Status="status" />
+                            </a>
+                            <span class="fw-semibold">@count</span>
+                        </li>
+                    }
+                </ul>
+            </div>
+        </div>
+        <div class="col-12 col-lg-5">
+            <div class="card h-100">
+                <div class="card-header">Katalog ve Stok</div>
+                <ul class="list-group list-group-flush">
+                    <li class="list-group-item d-flex justify-content-between">
+                        <span>Toplam ürün</span><span class="fw-semibold">@summary.TotalProducts</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between">
+                        <span>Aktif ürün</span><span class="fw-semibold">@summary.ActiveProducts</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between">
+                        <span>Düşük stok</span><span class="fw-semibold text-warning">@summary.LowStockProducts</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between">
+                        <span>Stokta yok</span><span class="fw-semibold text-danger">@summary.OutOfStockProducts</span>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private DashboardSummary? summary;
+    private string? errorMessage;
+    private bool isLoading;
+
+    private IEnumerable<(OrderStatus Status, int Count)> OrderCounts => summary is null
+        ? []
+        :
+        [
+            (OrderStatus.Pending, summary.PendingOrders),
+            (OrderStatus.Paid, summary.PaidOrders),
+            (OrderStatus.Processing, summary.ProcessingOrders),
+            (OrderStatus.Shipped, summary.ShippedOrders),
+            (OrderStatus.Delivered, summary.DeliveredOrders),
+            (OrderStatus.Cancelled, summary.CancelledOrders)
+        ];
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        isLoading = true;
+
+        var result = await DashboardService.GetSummaryAsync();
+
+        isLoading = false;
+
+        if (result.IsSuccess)
+        {
+            summary = result.Data;
+            errorMessage = null;
+        }
+        else
+        {
+            errorMessage = result.ErrorMessage;
+        }
+    }
+}

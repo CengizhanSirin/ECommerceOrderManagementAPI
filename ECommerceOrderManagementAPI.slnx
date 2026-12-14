@@ -13,6 +13,9 @@
     <File Path="README.md" />
   </Folder>
   <Folder Name="/src/" />
+  <Folder Name="/src/AdminPanel/">
+    <Project Path="src/ECommerceOrderManagement.AdminPanel/ECommerceOrderManagement.AdminPanel.csproj" />
+  </Folder>
   <Folder Name="/src/API/">
     <Project Path="src/ECommerceOrderManagement.API/ECommerceOrderManagement.API.csproj" />
   </Folder>
