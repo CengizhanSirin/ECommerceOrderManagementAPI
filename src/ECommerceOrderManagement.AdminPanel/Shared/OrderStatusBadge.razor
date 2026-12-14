@@ -1,0 +1,16 @@
+<span class="badge @CssClass">@Status.ToDisplayName()</span>
+
+@code {
+    [Parameter, EditorRequired] public OrderStatus Status { get; set; }
+
+    private string CssClass => Status switch
+    {
+        OrderStatus.Pending => "text-bg-warning",
+        OrderStatus.Paid => "text-bg-info",
+        OrderStatus.Processing => "text-bg-primary",
+        OrderStatus.Shipped => "text-bg-secondary",
+        OrderStatus.Delivered => "text-bg-success",
+        OrderStatus.Cancelled => "text-bg-danger",
+        _ => "text-bg-light"
+    };
+}
