@@ -1,0 +1,108 @@
+@page "/coupons/new"
+@inject CouponService CouponService
+@inject NavigationManager Navigation
+
+<PageTitle>Yeni Kupon · Admin Paneli</PageTitle>
+
+<div class="page-header">
+    <h1>Yeni Kupon</h1>
+    <a class="btn btn-sm btn-outline-secondary" href="coupons">← Kuponlara dön</a>
+</div>
+
+<StatusMessage Message="@errorMessage" OnClose="() => errorMessage = null" />
+
+<EditForm Model="form" OnValidSubmit="SaveAsync" FormName="coupon-form">
+    <DataAnnotationsValidator />
+
+    <div class="card mb-3">
+        <div class="card-body row g-3">
+            <div class="col-12 col-md-6">
+                <label class="form-label">Kupon kodu</label>
+                <InputText class="form-control text-uppercase" maxlength="@FieldLimits.CouponCode" placeholder="Ör. YAZ2026" @bind-Value="form.Code" />
+                <ValidationMessage For="() => form.Code" />
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label">İndirim türü</label>
+                <InputSelect class="form-select" @bind-Value="form.DiscountType">
+                    @foreach (var type in Enum.GetValues<DiscountType>())
+                    {
+                        <option value="@type">@type.ToDisplayName()</option>
+                    }
+                </InputSelect>
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label">@(form.DiscountType == DiscountType.Percentage ? "İndirim (%)" : "İndirim (₺)")</label>
+                <InputNumber class="form-control" @bind-Value="form.DiscountValue" />
+                <ValidationMessage For="() => form.DiscountValue" />
+            </div>
+            <div class="col-12 col-md-4">
+                <label class="form-label">Minimum sipariş tutarı (₺)</label>
+                <InputNumber class="form-control" @bind-Value="form.MinimumOrderAmount" />
+                <ValidationMessage For="() => form.MinimumOrderAmount" />
+            </div>
+            <div class="col-6 col-md-4">
+                <label class="form-label">Başlangıç</label>
+                <InputDate Type="InputDateType.DateTimeLocal" class="form-control" @bind-Value="form.StartsAtLocal" />
+            </div>
+            <div class="col-6 col-md-4">
+                <label class="form-label">Bitiş</label>
+                <InputDate Type="InputDateType.DateTimeLocal" class="form-control" @bind-Value="form.EndsAtLocal" />
+            </div>
+            <div class="col-6 col-md-4">
+                <label class="form-label">Toplam kullanım limiti</label>
+                <InputNumber class="form-control" @bind-Value="form.UsageLimit" />
+                <ValidationMessage For="() => form.UsageLimit" />
+            </div>
+            <div class="col-6 col-md-4">
+                <label class="form-label">Kişi başı limit</label>
+                <InputNumber class="form-control" @bind-Value="form.UsageLimitPerUser" />
+                <ValidationMessage For="() => form.UsageLimitPerUser" />
+            </div>
+        </div>
+    </div>
+
+    <button type="submit" class="btn btn-primary" disabled="@isSaving">@(isSaving ? "Kaydediliyor..." : "Kaydet")</button>
+</EditForm>
+
+@code {
+    private readonly CouponFormModel form = new();
+    private string? errorMessage;
+    private bool isSaving;
+
+    private async Task SaveAsync()
+    {
+        if (form.EndsAtLocal <= form.StartsAtLocal)
+        {
+            errorMessage = "Bitiş tarihi başlangıç tarihinden sonra olmalıdır.";
+            return;
+        }
+
+        if (form.DiscountType == DiscountType.Percentage && form.DiscountValue > 100)
+        {
+            errorMessage = "Yüzde indirim 100'den büyük olamaz.";
+            return;
+        }
+
+        if (form.UsageLimitPerUser > form.UsageLimit)
+        {
+            errorMessage = "Kişi başı limit, toplam kullanım limitinden büyük olamaz.";
+            return;
+        }
+
+        isSaving = true;
+        errorMessage = null;
+
+        var result = await CouponService.CreateAsync(form);
+
+        isSaving = false;
+
+        if (result.IsSuccess)
+        {
+            Navigation.NavigateTo("coupons");
+        }
+        else
+        {
+            errorMessage = result.ErrorMessage;
+        }
+    }
+}

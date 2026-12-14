@@ -34,5 +34,6 @@ builder.Services.AddScoped<DashboardService>();
 builder.Services.AddScoped<OrderService>();
 builder.Services.AddScoped<CatalogService>();
 builder.Services.AddScoped<InventoryService>();
+builder.Services.AddScoped<CouponService>();
 
 await builder.Build().RunAsync();

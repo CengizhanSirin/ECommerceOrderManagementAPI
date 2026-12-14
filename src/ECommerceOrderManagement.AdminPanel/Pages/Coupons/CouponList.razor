@@ -1,0 +1,168 @@
+@page "/coupons"
+@inject CouponService CouponService
+
+<PageTitle>Kuponlar · Admin Paneli</PageTitle>
+
+<div class="page-header">
+    <h1>Kuponlar</h1>
+    <a class="btn btn-primary" href="coupons/new">+ Yeni Kupon</a>
+</div>
+
+<StatusMessage Message="@errorMessage" OnClose="() => errorMessage = null" />
+<StatusMessage Message="@successMessage" IsError="false" OnClose="() => successMessage = null" />
+
+<div class="card mb-3">
+    <div class="card-body">
+        <form class="row g-2 align-items-end" @onsubmit="SearchAsync" @onsubmit:preventDefault>
+            <div class="col-12 col-md-5">
+                <label class="form-label small">Kupon kodu</label>
+                <input class="form-control" maxlength="@FieldLimits.CouponSearch" @bind="searchTerm" />
+            </div>
+            <div class="col-8 col-md-4">
+                <label class="form-label small">Durum</label>
+                <select class="form-select" @bind="activeFilter">
+                    <option value="">Tümü</option>
+                    <option value="true">Aktif</option>
+                    <option value="false">Pasif</option>
+                </select>
+            </div>
+            <div class="col-4 col-md-3">
+                <button type="submit" class="btn btn-primary w-100">Filtrele</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@if (isLoading && coupons is null)
+{
+    <p class="text-muted">Yükleniyor...</p>
+}
+else if (coupons is not null)
+{
+    @if (coupons.Items.Count == 0)
+    {
+        <div class="alert alert-light border">Kupon bulunamadı.</div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-hover bg-white border">
+                <thead class="table-light">
+                    <tr>
+                        <th>Kod</th>
+                        <th>İndirim</th>
+                        <th class="text-end">Min. Tutar</th>
+                        <th>Geçerlilik</th>
+                        <th class="text-end">Kullanım</th>
+                        <th>Durum</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var coupon in coupons.Items)
+                    {
+                        <tr>
+                            <td class="fw-semibold"><a href="coupons/@coupon.Id">@coupon.Code</a></td>
+                            <td>
+                                @(coupon.DiscountType == DiscountType.Percentage
+                                    ? $"%{coupon.DiscountValue:0.##}"
+                                    : $"{coupon.DiscountValue:N2} ₺")
+                            </td>
+                            <td class="text-end">@coupon.MinimumOrderAmount.ToString("N2") ₺</td>
+                            <td class="small text-nowrap">
+                                @coupon.StartsAtUtc.ToLocalTime().ToString("dd.MM.yyyy") – @coupon.EndsAtUtc.ToLocalTime().ToString("dd.MM.yyyy")
+                                @if (coupon.EndsAtUtc < DateTime.UtcNow)
+                                {
+                                    <span class="badge text-bg-light border ms-1">Süresi doldu</span>
+                                }
+                            </td>
+                            <td class="text-end">@coupon.TotalUsageCount / @coupon.UsageLimit</td>
+                            <td>
+                                <span class="badge @(coupon.IsActive ? "text-bg-success" : "text-bg-secondary")">@(coupon.IsActive ? "Aktif" : "Pasif")</span>
+                            </td>
+                            <td class="text-end text-nowrap">
+                                <a class="btn btn-sm btn-outline-primary" href="coupons/@coupon.Id">Detay</a>
+                                @if (coupon.IsActive)
+                                {
+                                    <button class="btn btn-sm btn-outline-secondary" @onclick="() => ToggleAsync(coupon)">Pasifleştir</button>
+                                }
+                                else
+                                {
+                                    <button class="btn btn-sm btn-outline-success" @onclick="() => ToggleAsync(coupon)">Aktifleştir</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <Pager PageNumber="coupons.PageNumber" TotalPages="coupons.TotalPages" TotalCount="coupons.TotalCount" OnPageChanged="ChangePageAsync" />
+    }
+}
+
+@code {
+    private const int PageSize = 15;
+
+    private PagedResult<CouponListItem>? coupons;
+    private string? searchTerm;
+    private string activeFilter = string.Empty;
+    private int pageNumber = 1;
+    private string? errorMessage;
+    private string? successMessage;
+    private bool isLoading;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task SearchAsync()
+    {
+        pageNumber = 1;
+        await LoadAsync();
+    }
+
+    private async Task ChangePageAsync(int newPage)
+    {
+        pageNumber = newPage;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        isLoading = true;
+
+        bool? isActive = bool.TryParse(activeFilter, out var parsed) ? parsed : null;
+
+        var result = await CouponService.GetCouponsAsync(pageNumber, PageSize, searchTerm, isActive);
+
+        isLoading = false;
+
+        if (result.IsSuccess)
+        {
+            coupons = result.Data;
+        }
+        else
+        {
+            errorMessage = result.ErrorMessage;
+        }
+    }
+
+    private async Task ToggleAsync(CouponListItem coupon)
+    {
+        errorMessage = null;
+        successMessage = null;
+
+        var result = coupon.IsActive
+            ? await CouponService.DeactivateAsync(coupon.Id)
+            : await CouponService.ActivateAsync(coupon.Id);
+
+        if (result.IsSuccess)
+        {
+            successMessage = coupon.IsActive ? $"{coupon.Code} pasifleştirildi." : $"{coupon.Code} aktifleştirildi.";
+            await LoadAsync();
+        }
+        else
+        {
+            errorMessage = result.ErrorMessage;
+        }
+    }
+}
