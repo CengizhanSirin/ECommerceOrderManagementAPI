@@ -32,5 +32,6 @@ builder.Services.AddHttpClient(ApiClient.HttpClientName, client => client.BaseAd
 builder.Services.AddScoped<ApiClient>();
 builder.Services.AddScoped<DashboardService>();
 builder.Services.AddScoped<OrderService>();
+builder.Services.AddScoped<CatalogService>();
 
 await builder.Build().RunAsync();

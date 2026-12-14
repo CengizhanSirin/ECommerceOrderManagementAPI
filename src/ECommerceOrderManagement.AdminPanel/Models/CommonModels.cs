@@ -25,3 +25,5 @@ public sealed class ApiProblem
 }
 
 public sealed record ApiValidationError(string PropertyName, string ErrorCode, string ErrorMessage);
+
+public sealed record CreatedResponse(Guid Id);

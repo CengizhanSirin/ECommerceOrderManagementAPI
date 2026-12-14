@@ -1,0 +1,190 @@
+@page "/products/new"
+@page "/products/{ProductId:guid}/edit"
+@inject CatalogService CatalogService
+@inject NavigationManager Navigation
+
+<PageTitle>@PageHeading · Admin Paneli</PageTitle>
+
+<div class="page-header">
+    <h1>@PageHeading</h1>
+    <a class="btn btn-sm btn-outline-secondary" href="products">← Ürünlere dön</a>
+</div>
+
+<StatusMessage Message="@errorMessage" OnClose="() => errorMessage = null" />
+
+@if (isLoading)
+{
+    <p class="text-muted">Yükleniyor...</p>
+}
+else if (categories.Count == 0)
+{
+    <div class="alert alert-warning">
+        Ürün eklemeden önce en az bir kategori oluşturmalısınız. <a href="categories">Kategorilere git</a>
+    </div>
+}
+else
+{
+    <EditForm Model="form" OnValidSubmit="SaveAsync" FormName="product-form">
+        <DataAnnotationsValidator />
+
+        <div class="card mb-3">
+            <div class="card-header">Ürün Bilgileri</div>
+            <div class="card-body row g-3">
+                <div class="col-12 col-md-6">
+                    <label class="form-label">Ürün adı</label>
+                    <InputText class="form-control" maxlength="@FieldLimits.ProductName" @bind-Value="form.Name" @bind-Value:after="SuggestSlug" />
+                    <ValidationMessage For="() => form.Name" />
+                </div>
+                <div class="col-12 col-md-6">
+                    <label class="form-label">URL adı</label>
+                    <InputText class="form-control" maxlength="@FieldLimits.ProductSlug" @bind-Value="form.Slug" />
+                    <div class="form-text">Sayfa adresinde görünür, ör. <code>/urun/kablosuz-kulaklik</code>. Addan otomatik üretilir.</div>
+                    <ValidationMessage For="() => form.Slug" />
+                </div>
+                <div class="col-12 col-md-4">
+                    <label class="form-label">Stok kodu (SKU)</label>
+                    <InputText class="form-control" maxlength="@FieldLimits.ProductSku" @bind-Value="form.Sku" />
+                    <ValidationMessage For="() => form.Sku" />
+                </div>
+                <div class="col-8 col-md-5">
+                    <label class="form-label">Fiyat</label>
+                    <InputNumber class="form-control" @bind-Value="form.PriceAmount" />
+                    <ValidationMessage For="() => form.PriceAmount" />
+                </div>
+                <div class="col-4 col-md-3">
+                    <label class="form-label">Para birimi</label>
+                    <InputText class="form-control" maxlength="@FieldLimits.Currency" @bind-Value="form.Currency" />
+                    <ValidationMessage For="() => form.Currency" />
+                </div>
+                <div class="col-12 col-md-6">
+                    <label class="form-label">Kategori</label>
+                    <InputSelect class="form-select" @bind-Value="form.CategoryId">
+                        <option value="">Seçiniz</option>
+                        @foreach (var category in categories)
+                        {
+                            <option value="@category.Id">@category.Name</option>
+                        }
+                    </InputSelect>
+                    <ValidationMessage For="() => form.CategoryId" />
+                </div>
+                <div class="col-12 col-md-6">
+                    <label class="form-label">Marka <span class="text-muted small">(opsiyonel)</span></label>
+                    <InputSelect class="form-select" @bind-Value="form.BrandId">
+                        <option value="">Markasız</option>
+                        @foreach (var brand in brands)
+                        {
+                            <option value="@brand.Id">@brand.Name</option>
+                        }
+                    </InputSelect>
+                </div>
+                <div class="col-12">
+                    <label class="form-label">Görsel adresi <span class="text-muted small">(opsiyonel)</span></label>
+                    <InputText class="form-control" maxlength="@FieldLimits.Url" placeholder="https://..." @bind-Value="form.MainImageUrl" />
+                    <ValidationMessage For="() => form.MainImageUrl" />
+                </div>
+                <div class="col-12">
+                    <label class="form-label">Açıklama <span class="text-muted small">(opsiyonel, en fazla @FieldLimits.ProductDescription karakter)</span></label>
+                    <InputTextArea class="form-control" rows="4" maxlength="@FieldLimits.ProductDescription" @bind-Value="form.Description" />
+                    <ValidationMessage For="() => form.Description" />
+                </div>
+            </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary" disabled="@isSaving">@(isSaving ? "Kaydediliyor..." : "Kaydet")</button>
+    </EditForm>
+}
+
+@code {
+    [Parameter] public Guid? ProductId { get; set; }
+
+    private ProductFormModel form = new();
+    private List<CategoryItem> categories = [];
+    private List<BrandItem> brands = [];
+    private string? errorMessage;
+    private bool isLoading = true;
+    private bool isSaving;
+
+    private bool IsEditMode => ProductId.HasValue;
+
+    private string PageHeading => IsEditMode ? "Ürünü Düzenle" : "Yeni Ürün";
+
+    protected override async Task OnInitializedAsync()
+    {
+        categories = (await CatalogService.GetCategoriesAsync()).Data ?? [];
+        brands = (await CatalogService.GetBrandsAsync()).Data ?? [];
+
+        if (IsEditMode)
+        {
+            var result = await CatalogService.GetProductAsync(ProductId!.Value);
+
+            if (result.IsSuccess && result.Data is not null)
+            {
+                var product = result.Data;
+
+                form = new ProductFormModel
+                {
+                    Name = product.Name,
+                    Slug = product.Slug,
+                    Sku = product.Sku,
+                    PriceAmount = product.PriceAmount,
+                    Currency = product.Currency,
+                    CategoryId = product.CategoryId,
+                    BrandId = product.BrandId,
+                    Description = product.Description,
+                    MainImageUrl = product.MainImageUrl
+                };
+            }
+            else
+            {
+                errorMessage = result.ErrorMessage;
+            }
+        }
+
+        isLoading = false;
+    }
+
+    private void SuggestSlug()
+    {
+        if (!IsEditMode && string.IsNullOrWhiteSpace(form.Slug))
+        {
+            form.Slug = SlugHelper.Generate(form.Name);
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        isSaving = true;
+        errorMessage = null;
+
+        if (IsEditMode)
+        {
+            var updateResult = await CatalogService.UpdateProductAsync(ProductId!.Value, form);
+
+            isSaving = false;
+
+            if (updateResult.IsSuccess)
+            {
+                Navigation.NavigateTo("products");
+            }
+            else
+            {
+                errorMessage = updateResult.ErrorMessage;
+            }
+
+            return;
+        }
+
+        var createResult = await CatalogService.CreateProductAsync(form);
+
+        isSaving = false;
+
+        if (createResult.IsSuccess)
+        {
+            Navigation.NavigateTo("products");
+        }
+        else
+        {
+            errorMessage = createResult.ErrorMessage;
+        }
+    }
+}
