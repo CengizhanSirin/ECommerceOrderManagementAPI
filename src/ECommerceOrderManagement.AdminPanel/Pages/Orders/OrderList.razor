@@ -1,0 +1,137 @@
+@page "/orders"
+@inject OrderService OrderService
+@inject NavigationManager Navigation
+
+<PageTitle>Siparişler · Admin Paneli</PageTitle>
+
+<div class="page-header">
+    <h1>Siparişler</h1>
+</div>
+
+<StatusMessage Message="@errorMessage" OnClose="() => errorMessage = null" />
+
+<div class="card mb-3">
+    <div class="card-body">
+        <form class="row g-2 align-items-end" @onsubmit="SearchAsync" @onsubmit:preventDefault>
+            <div class="col-12 col-md-5">
+                <label class="form-label small">Sipariş numarası</label>
+                <input class="form-control" maxlength="@FieldLimits.OrderSearch" placeholder="Ör. ORD-2026..." @bind="searchTerm" />
+            </div>
+            <div class="col-8 col-md-4">
+                <label class="form-label small">Durum</label>
+                <select class="form-select" @bind="selectedStatus">
+                    <option value="">Tümü</option>
+                    @foreach (var status in Enum.GetValues<OrderStatus>())
+                    {
+                        <option value="@((int)status)">@status.ToDisplayName()</option>
+                    }
+                </select>
+            </div>
+            <div class="col-4 col-md-3">
+                <button type="submit" class="btn btn-primary w-100">Filtrele</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@if (isLoading && orders is null)
+{
+    <p class="text-muted">Yükleniyor...</p>
+}
+else if (orders is not null)
+{
+    @if (orders.Items.Count == 0)
+    {
+        <div class="alert alert-light border">Kriterlere uygun sipariş bulunamadı.</div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-hover bg-white border">
+                <thead class="table-light">
+                    <tr>
+                        <th>Sipariş No</th>
+                        <th>Tarih</th>
+                        <th>Durum</th>
+                        <th class="text-end" title="Siparişteki farklı ürün sayısı">Kalem</th>
+                        <th class="text-end">Tutar</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var order in orders.Items)
+                    {
+                        <tr>
+                            <td class="fw-semibold text-nowrap">@order.OrderNumber</td>
+                            <td class="text-nowrap">@order.CreatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
+                            <td><OrderStatusBadge Status="order.Status" /></td>
+                            <td class="text-end">@order.ItemCount</td>
+                            <td class="text-end text-nowrap">@order.TotalAmount.ToString("N2") ₺</td>
+                            <td class="text-end">
+                                <a class="btn btn-sm btn-outline-primary" href="orders/@order.Id">Detay</a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <Pager PageNumber="orders.PageNumber" TotalPages="orders.TotalPages" TotalCount="orders.TotalCount" OnPageChanged="ChangePageAsync" />
+    }
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "status")] public int? StatusFromQuery { get; set; }
+
+    private const int PageSize = 15;
+
+    private PagedResult<OrderListItem>? orders;
+    private string? searchTerm;
+    private string selectedStatus = string.Empty;
+    private int pageNumber = 1;
+    private string? errorMessage;
+    private bool isLoading;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (StatusFromQuery is not null && Enum.IsDefined(typeof(OrderStatus), StatusFromQuery.Value))
+        {
+            selectedStatus = StatusFromQuery.Value.ToString();
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task SearchAsync()
+    {
+        pageNumber = 1;
+        await LoadAsync();
+    }
+
+    private async Task ChangePageAsync(int newPage)
+    {
+        pageNumber = newPage;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        isLoading = true;
+
+        OrderStatus? status = int.TryParse(selectedStatus, out var statusValue) ? (OrderStatus)statusValue : null;
+
+        var result = await OrderService.GetOrdersAsync(pageNumber, PageSize, searchTerm, status);
+
+        isLoading = false;
+
+        if (result.IsSuccess)
+        {
+            orders = result.Data;
+            errorMessage = null;
+        }
+        else
+        {
+            errorMessage = result.ErrorMessage;
+        }
+    }
+}

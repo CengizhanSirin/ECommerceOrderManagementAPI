@@ -10,6 +10,12 @@ public enum OrderStatus
     Cancelled = 6
 }
 
+public enum DiscountType
+{
+    Percentage = 1,
+    FixedAmount = 2
+}
+
 public static class EnumDisplay
 {
     public static string ToDisplayName(this OrderStatus status) => status switch
@@ -21,5 +27,12 @@ public static class EnumDisplay
         OrderStatus.Delivered => "Teslim Edildi",
         OrderStatus.Cancelled => "İptal Edildi",
         _ => status.ToString()
+    };
+
+    public static string ToDisplayName(this DiscountType type) => type switch
+    {
+        DiscountType.Percentage => "Yüzde",
+        DiscountType.FixedAmount => "Sabit Tutar",
+        _ => type.ToString()
     };
 }

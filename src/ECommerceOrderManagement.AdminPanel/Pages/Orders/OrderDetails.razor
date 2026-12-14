@@ -1,0 +1,198 @@
+@page "/orders/{OrderId:guid}"
+@inject OrderService OrderService
+
+<PageTitle>Sipariş Detayı · Admin Paneli</PageTitle>
+
+<div class="page-header">
+    <h1>Sipariş Detayı</h1>
+    <a class="btn btn-sm btn-outline-secondary" href="orders">← Siparişlere dön</a>
+</div>
+
+<StatusMessage Message="@errorMessage" OnClose="() => errorMessage = null" />
+<StatusMessage Message="@successMessage" IsError="false" OnClose="() => successMessage = null" />
+
+@if (order is null)
+{
+    @if (isLoading)
+    {
+        <p class="text-muted">Yükleniyor...</p>
+    }
+}
+else
+{
+    <div class="card mb-3">
+        <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <div class="h5 mb-1">@order.OrderNumber <OrderStatusBadge Status="order.Status" /></div>
+                <div class="text-muted small">
+                    Oluşturulma: @order.CreatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")
+                    @if (order.UpdatedAtUtc is not null)
+                    {
+                        <span> · Son güncelleme: @order.UpdatedAtUtc.Value.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span>
+                    }
+                </div>
+                <div class="text-muted small">Müşteri Id: @order.CustomerId</div>
+            </div>
+
+            <div class="d-flex gap-2">
+                @switch (order.Status)
+                {
+                    case OrderStatus.Paid:
+                        <button class="btn btn-primary" disabled="@isBusy" @onclick="ProcessAsync">Hazırlamaya Başla</button>
+                        break;
+                    case OrderStatus.Processing:
+                        <button class="btn btn-primary" disabled="@isBusy" @onclick="ShipAsync">Kargoya Ver</button>
+                        break;
+                    case OrderStatus.Shipped:
+                        <button class="btn btn-success" disabled="@isBusy" @onclick="DeliverAsync">Teslim Edildi</button>
+                        break;
+                    case OrderStatus.Pending:
+                        <button class="btn btn-outline-danger" disabled="@isBusy" @onclick="() => showCancelForm = !showCancelForm">Siparişi İptal Et</button>
+                        break;
+                }
+            </div>
+        </div>
+
+        @if (showCancelForm && order.Status == OrderStatus.Pending)
+        {
+            <div class="card-footer bg-light">
+                <label class="form-label small">İptal nedeni</label>
+                <div class="d-flex gap-2">
+                    <input class="form-control" maxlength="@FieldLimits.CancelReason" placeholder="Ör. Müşteri talebi" @bind="cancelReason" />
+                    <button class="btn btn-danger" disabled="@(isBusy || string.IsNullOrWhiteSpace(cancelReason))" @onclick="CancelAsync">Onayla</button>
+                </div>
+                <div class="form-text">İptal edilen siparişin rezerve stoğu serbest bırakılır.</div>
+            </div>
+        }
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(order.CancellationReason))
+    {
+        <div class="alert alert-danger">İptal nedeni: @order.CancellationReason</div>
+    }
+
+    <div class="row g-3 mb-3">
+        <div class="col-12 col-md-6">
+            <AddressCard Title="Teslimat Adresi" Address="order.ShippingAddress" />
+        </div>
+        <div class="col-12 col-md-6">
+            <AddressCard Title="Fatura Adresi" Address="order.BillingAddress" />
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">Ürünler</div>
+        <div class="table-responsive">
+            <table class="table mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Ürün</th>
+                        <th>Stok Kodu</th>
+                        <th class="text-end">Birim Fiyat</th>
+                        <th class="text-end">Adet</th>
+                        <th class="text-end">Toplam</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in order.Items)
+                    {
+                        <tr>
+                            <td>@item.ProductName</td>
+                            <td class="text-muted">@item.Sku</td>
+                            <td class="text-end">@item.UnitPrice.ToString("N2") ₺</td>
+                            <td class="text-end">@item.Quantity</td>
+                            <td class="text-end">@item.LineTotal.ToString("N2") ₺</td>
+                        </tr>
+                    }
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <td colspan="4" class="text-end">Ara toplam</td>
+                        <td class="text-end">@order.Subtotal.ToString("N2") ₺</td>
+                    </tr>
+                    @if (order.DiscountAmount > 0)
+                    {
+                        <tr>
+                            <td colspan="4" class="text-end">İndirim (@order.CouponCode)</td>
+                            <td class="text-end text-success">-@order.DiscountAmount.ToString("N2") ₺</td>
+                        </tr>
+                    }
+                    <tr class="fw-semibold">
+                        <td colspan="4" class="text-end">Genel toplam</td>
+                        <td class="text-end">@order.TotalAmount.ToString("N2") ₺</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public Guid OrderId { get; set; }
+
+    private OrderDetail? order;
+    private string? errorMessage;
+    private string? successMessage;
+    private string? cancelReason;
+    private bool showCancelForm;
+    private bool isLoading;
+    private bool isBusy;
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        isLoading = true;
+
+        var result = await OrderService.GetOrderAsync(OrderId);
+
+        isLoading = false;
+
+        if (result.IsSuccess)
+        {
+            order = result.Data;
+        }
+        else
+        {
+            errorMessage = result.ErrorMessage;
+        }
+    }
+
+    private Task ProcessAsync() => ChangeStatusAsync(OrderService.ProcessAsync, "Sipariş hazırlanmaya başlandı.");
+
+    private Task ShipAsync() => ChangeStatusAsync(OrderService.ShipAsync, "Sipariş kargoya verildi.");
+
+    private Task DeliverAsync() => ChangeStatusAsync(OrderService.DeliverAsync, "Sipariş teslim edildi olarak işaretlendi.");
+
+    private async Task ChangeStatusAsync(Func<Guid, Task<ApiResult>> action, string successText)
+    {
+        isBusy = true;
+        errorMessage = null;
+        successMessage = null;
+
+        var result = await action(OrderId);
+
+        isBusy = false;
+
+        if (result.IsSuccess)
+        {
+            successMessage = successText;
+            await LoadAsync();
+        }
+        else
+        {
+            errorMessage = result.ErrorMessage;
+        }
+    }
+
+    private async Task CancelAsync()
+    {
+        await ChangeStatusAsync(orderId => OrderService.CancelAsync(orderId, cancelReason!.Trim()), "Sipariş iptal edildi.");
+
+        if (successMessage is not null)
+        {
+            showCancelForm = false;
+            cancelReason = null;
+        }
+    }
+}

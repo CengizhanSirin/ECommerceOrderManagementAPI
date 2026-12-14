@@ -1,0 +1,16 @@
+<div class="card h-100">
+    <div class="card-header">@Title</div>
+    <div class="card-body small">
+        <div class="fw-semibold">@Address.FullName</div>
+        <div>@Address.PhoneNumber</div>
+        <div>@Address.AddressLine</div>
+        <div>@Address.District / @Address.City @Address.PostalCode</div>
+        <div>@Address.Country</div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired] public OrderAddress Address { get; set; } = default!;
+}
