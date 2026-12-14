@@ -1,0 +1,16 @@
+@if (Before == After)
+{
+    <span class="text-muted">@After</span>
+}
+else
+{
+    <span class="text-muted small text-decoration-line-through me-1">@Before</span>
+    <span class="fw-semibold @(After > Before ? "text-success" : "text-danger")">@After</span>
+    <span class="small @(After > Before ? "text-success" : "text-danger")">(@(After > Before ? "+" : "−")@Math.Abs(After - Before))</span>
+}
+
+@code {
+    [Parameter] public int Before { get; set; }
+
+    [Parameter] public int After { get; set; }
+}

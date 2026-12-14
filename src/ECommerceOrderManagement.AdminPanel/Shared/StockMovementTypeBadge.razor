@@ -1,0 +1,25 @@
+<span class="badge @CssClass">@Icon @Type.ToDisplayName()</span>
+
+@code {
+    [Parameter, EditorRequired] public StockMovementType Type { get; set; }
+
+    private string CssClass => Type switch
+    {
+        StockMovementType.Increase => "text-bg-success",
+        StockMovementType.Decrease => "text-bg-danger",
+        StockMovementType.Reserve => "text-bg-warning",
+        StockMovementType.Release => "text-bg-info",
+        StockMovementType.Sale => "text-bg-primary",
+        _ => "text-bg-light"
+    };
+
+    private string Icon => Type switch
+    {
+        StockMovementType.Increase => "↑",
+        StockMovementType.Decrease => "↓",
+        StockMovementType.Reserve => "⏸",
+        StockMovementType.Release => "↺",
+        StockMovementType.Sale => "✓",
+        _ => string.Empty
+    };
+}

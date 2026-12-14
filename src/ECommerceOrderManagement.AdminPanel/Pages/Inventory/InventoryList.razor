@@ -1,0 +1,138 @@
+@page "/inventory"
+@inject InventoryService InventoryService
+
+<PageTitle>Stok · Admin Paneli</PageTitle>
+
+<div class="page-header">
+    <h1>Stok</h1>
+</div>
+
+<StatusMessage Message="@errorMessage" OnClose="() => errorMessage = null" />
+
+<div class="card mb-3">
+    <div class="card-body">
+        <form class="row g-2 align-items-end" @onsubmit="SearchAsync" @onsubmit:preventDefault>
+            <div class="col-12 col-md-5">
+                <label class="form-label small">Ara</label>
+                <input class="form-control" maxlength="@FieldLimits.InventorySearch" placeholder="Ürün adı veya stok kodu" @bind="search" />
+            </div>
+            <div class="col-8 col-md-4">
+                <label class="form-label small">Stok durumu</label>
+                <select class="form-select" @bind="stockFilter">
+                    <option value="all">Tümü</option>
+                    <option value="low">Düşük stok</option>
+                    <option value="out">Stokta yok</option>
+                </select>
+            </div>
+            <div class="col-4 col-md-3">
+                <button type="submit" class="btn btn-primary w-100">Filtrele</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@if (isLoading && items is null)
+{
+    <p class="text-muted">Yükleniyor...</p>
+}
+else if (items is not null)
+{
+    @if (items.Items.Count == 0)
+    {
+        <div class="alert alert-light border">Stok kaydı bulunamadı.</div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-hover bg-white border">
+                <thead class="table-light">
+                    <tr>
+                        <th>Ürün</th>
+                        <th>Stok Kodu</th>
+                        <th class="text-end">Eldeki</th>
+                        <th class="text-end">Rezerve</th>
+                        <th class="text-end">Kullanılabilir</th>
+                        <th class="text-end">Kritik Seviye</th>
+                        <th>Durum</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in items.Items)
+                    {
+                        <tr>
+                            <td class="fw-semibold">@item.ProductName</td>
+                            <td class="text-muted">@item.Sku</td>
+                            <td class="text-end">@item.QuantityOnHand</td>
+                            <td class="text-end">@item.ReservedQuantity</td>
+                            <td class="text-end fw-semibold">@item.AvailableQuantity</td>
+                            <td class="text-end">@item.ReorderLevel</td>
+                            <td><StockStatusBadge IsLowStock="item.IsLowStock" IsOutOfStock="item.IsOutOfStock" /></td>
+                            <td class="text-end">
+                                <a class="btn btn-sm btn-outline-primary" href="inventory/@item.ProductId">Yönet</a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <Pager PageNumber="items.PageNumber" TotalPages="items.TotalPages" TotalCount="items.TotalCount" OnPageChanged="ChangePageAsync" />
+    }
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "lowStock")] public bool? LowStockFromQuery { get; set; }
+
+    private const int PageSize = 15;
+
+    private PagedResult<InventoryItem>? items;
+    private string? search;
+    private string stockFilter = "all";
+    private int page = 1;
+    private string? errorMessage;
+    private bool isLoading;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (LowStockFromQuery == true)
+        {
+            stockFilter = "low";
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task SearchAsync()
+    {
+        page = 1;
+        await LoadAsync();
+    }
+
+    private async Task ChangePageAsync(int newPage)
+    {
+        page = newPage;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        isLoading = true;
+
+        bool? isLowStock = stockFilter == "low" ? true : null;
+        bool? isOutOfStock = stockFilter == "out" ? true : null;
+
+        var result = await InventoryService.GetInventoryAsync(page, PageSize, search, isLowStock, isOutOfStock);
+
+        isLoading = false;
+
+        if (result.IsSuccess)
+        {
+            items = result.Data;
+        }
+        else
+        {
+            errorMessage = result.ErrorMessage;
+        }
+    }
+}

@@ -1,6 +1,7 @@
 @page "/products/new"
 @page "/products/{ProductId:guid}/edit"
 @inject CatalogService CatalogService
+@inject InventoryService InventoryService
 @inject NavigationManager Navigation
 
 <PageTitle>@PageHeading · Admin Paneli</PageTitle>
@@ -90,6 +91,26 @@ else
             </div>
         </div>
 
+        @if (!IsEditMode)
+        {
+            <div class="card mb-3">
+                <div class="card-header">Stok</div>
+                <div class="card-body row g-3">
+                    <div class="col-6">
+                        <label class="form-label">Başlangıç stoğu</label>
+                        <InputNumber class="form-control" @bind-Value="form.InitialQuantity" />
+                        <ValidationMessage For="() => form.InitialQuantity" />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label">Kritik stok seviyesi</label>
+                        <InputNumber class="form-control" @bind-Value="form.ReorderLevel" />
+                        <div class="form-text">Kullanılabilir stok bu değerin altına inince "düşük stok" sayılır.</div>
+                        <ValidationMessage For="() => form.ReorderLevel" />
+                    </div>
+                </div>
+            </div>
+        }
+
         <button type="submit" class="btn btn-primary" disabled="@isSaving">@(isSaving ? "Kaydediliyor..." : "Kaydet")</button>
     </EditForm>
 }
@@ -176,15 +197,24 @@ else
 
         var createResult = await CatalogService.CreateProductAsync(form);
 
+        if (!createResult.IsSuccess || createResult.Data is null)
+        {
+            isSaving = false;
+            errorMessage = createResult.ErrorMessage;
+            return;
+        }
+
+        var inventoryResult = await InventoryService.CreateAsync(createResult.Data.Id, form.InitialQuantity, form.ReorderLevel);
+
         isSaving = false;
 
-        if (createResult.IsSuccess)
+        if (inventoryResult.IsSuccess)
         {
             Navigation.NavigateTo("products");
         }
         else
         {
-            errorMessage = createResult.ErrorMessage;
+            Navigation.NavigateTo($"inventory/{createResult.Data.Id}");
         }
     }
 }

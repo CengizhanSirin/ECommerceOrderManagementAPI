@@ -75,6 +75,11 @@ public sealed class ProductFormModel
         set => _mainImageUrl = FormText.EmptyToNull(value);
     }
 
+    [Range(0, int.MaxValue, ErrorMessage = "Başlangıç stoğu negatif olamaz.")]
+    public int InitialQuantity { get; set; }
+
+    [Range(0, int.MaxValue, ErrorMessage = "Kritik stok seviyesi negatif olamaz.")]
+    public int ReorderLevel { get; set; } = 5;
 }
 
 public sealed class CategoryItem

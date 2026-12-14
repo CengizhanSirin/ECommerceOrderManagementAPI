@@ -19,7 +19,9 @@ public static class FieldLimits
     public const int Url = 2048;
 
     public const int CancelReason = 500;
+    public const int StockReason = 500;
 
     public const int ProductSearch = 200;
     public const int OrderSearch = 50;
+    public const int InventorySearch = 100;
 }
