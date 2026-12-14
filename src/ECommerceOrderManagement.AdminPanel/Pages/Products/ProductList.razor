@@ -1,0 +1,189 @@
+@page "/products"
+@inject CatalogService CatalogService
+
+<PageTitle>Ürünler · Admin Paneli</PageTitle>
+
+<div class="page-header">
+    <h1>Ürünler</h1>
+    <a class="btn btn-primary" href="products/new">+ Yeni Ürün</a>
+</div>
+
+<StatusMessage Message="@errorMessage" OnClose="() => errorMessage = null" />
+<StatusMessage Message="@successMessage" IsError="false" OnClose="() => successMessage = null" />
+
+<div class="card mb-3">
+    <div class="card-body">
+        <form class="row g-2 align-items-end" @onsubmit="SearchAsync" @onsubmit:preventDefault>
+            <div class="col-12 col-md-4">
+                <label class="form-label small">Ara</label>
+                <input class="form-control" maxlength="@FieldLimits.ProductSearch" placeholder="Ürün adı veya stok kodu" @bind="searchTerm" />
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label small">Kategori</label>
+                <select class="form-select" @bind="selectedCategoryId">
+                    <option value="">Tümü</option>
+                    @foreach (var category in categories)
+                    {
+                        <option value="@category.Id">@category.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label small">Marka</label>
+                <select class="form-select" @bind="selectedBrandId">
+                    <option value="">Tümü</option>
+                    @foreach (var brand in brands)
+                    {
+                        <option value="@brand.Id">@brand.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-12 col-md-2">
+                <button type="submit" class="btn btn-primary w-100">Filtrele</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@if (isLoading && products is null)
+{
+    <p class="text-muted">Yükleniyor...</p>
+}
+else if (products is not null)
+{
+    @if (products.Items.Count == 0)
+    {
+        <div class="alert alert-light border">Ürün bulunamadı.</div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-hover bg-white border">
+                <thead class="table-light">
+                    <tr>
+                        <th>Ürün</th>
+                        <th>Stok Kodu</th>
+                        <th>Kategori</th>
+                        <th>Marka</th>
+                        <th class="text-end">Fiyat</th>
+                        <th>Durum</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var product in products.Items)
+                    {
+                        <tr>
+                            <td class="fw-semibold">@product.Name</td>
+                            <td class="text-muted">@product.Sku</td>
+                            <td>@product.CategoryName</td>
+                            <td>@(product.BrandName ?? "-")</td>
+                            <td class="text-end text-nowrap">@product.PriceAmount.ToString("N2") @product.Currency</td>
+                            <td>
+                                <span class="badge @(product.IsActive ? "text-bg-success" : "text-bg-secondary")">@(product.IsActive ? "Aktif" : "Pasif")</span>
+                            </td>
+                            <td class="text-end text-nowrap">
+                                <a class="btn btn-sm btn-outline-primary" href="products/@product.Id/edit">Düzenle</a>
+                                <button class="btn btn-sm btn-outline-danger" @onclick="() => productToDelete = product">Sil</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <Pager PageNumber="products.PageNumber" TotalPages="products.TotalPages" TotalCount="products.TotalCount" OnPageChanged="ChangePageAsync" />
+    }
+}
+
+<ConfirmDialog IsVisible="productToDelete is not null"
+               Title="Ürünü sil"
+               Message="@($"'{productToDelete?.Name}' ürününü silmek istediğinize emin misiniz?")"
+               ConfirmText="Sil"
+               OnConfirm="DeleteAsync"
+               OnCancel="() => productToDelete = null" />
+
+@code {
+    private const int PageSize = 15;
+
+    private PagedResult<ProductListItem>? products;
+    private List<CategoryItem> categories = [];
+    private List<BrandItem> brands = [];
+    private ProductListItem? productToDelete;
+    private string? searchTerm;
+    private string selectedCategoryId = string.Empty;
+    private string selectedBrandId = string.Empty;
+    private int pageNumber = 1;
+    private string? errorMessage;
+    private string? successMessage;
+    private bool isLoading;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var categoriesTask = CatalogService.GetCategoriesAsync();
+        var brandsTask = CatalogService.GetBrandsAsync();
+
+        await LoadAsync();
+
+        categories = (await categoriesTask).Data ?? [];
+        brands = (await brandsTask).Data ?? [];
+    }
+
+    private async Task SearchAsync()
+    {
+        pageNumber = 1;
+        await LoadAsync();
+    }
+
+    private async Task ChangePageAsync(int newPage)
+    {
+        pageNumber = newPage;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        isLoading = true;
+
+        Guid? categoryId = Guid.TryParse(selectedCategoryId, out var parsedCategoryId) ? parsedCategoryId : null;
+        Guid? brandId = Guid.TryParse(selectedBrandId, out var parsedBrandId) ? parsedBrandId : null;
+
+        var result = await CatalogService.GetProductsAsync(pageNumber, PageSize, searchTerm, categoryId, brandId);
+
+        isLoading = false;
+
+        if (result.IsSuccess)
+        {
+            products = result.Data;
+        }
+        else
+        {
+            errorMessage = result.ErrorMessage;
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (productToDelete is null)
+        {
+            return;
+        }
+
+        var product = productToDelete;
+        productToDelete = null;
+        errorMessage = null;
+        successMessage = null;
+
+        var result = await CatalogService.DeleteProductAsync(product.Id);
+
+        if (result.IsSuccess)
+        {
+            successMessage = $"'{product.Name}' silindi.";
+            await LoadAsync();
+        }
+        else
+        {
+            errorMessage = result.ErrorMessage;
+        }
+    }
+}

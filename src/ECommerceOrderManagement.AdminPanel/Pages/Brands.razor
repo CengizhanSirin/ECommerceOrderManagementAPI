@@ -1,0 +1,219 @@
+@page "/brands"
+@inject CatalogService CatalogService
+
+<PageTitle>Markalar · Admin Paneli</PageTitle>
+
+<div class="page-header">
+    <h1>Markalar</h1>
+    <button class="btn btn-primary" @onclick="StartCreate">+ Yeni Marka</button>
+</div>
+
+<StatusMessage Message="@errorMessage" OnClose="() => errorMessage = null" />
+<StatusMessage Message="@successMessage" IsError="false" OnClose="() => successMessage = null" />
+
+@if (form is not null)
+{
+    <div class="card mb-3 border-primary">
+        <div class="card-header">@(editingId is null ? "Yeni Marka" : "Markayı Düzenle")</div>
+        <div class="card-body">
+            <EditForm Model="form" OnValidSubmit="SaveAsync" FormName="brand-form">
+                <DataAnnotationsValidator />
+                <div class="row g-3">
+                    <div class="col-12 col-md-6">
+                        <label class="form-label">Ad</label>
+                        <InputText class="form-control" maxlength="@FieldLimits.BrandName" @bind-Value="form.Name" @bind-Value:after="SuggestSlug" />
+                        <ValidationMessage For="() => form.Name" />
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label class="form-label">URL adı</label>
+                        <InputText class="form-control" maxlength="@FieldLimits.BrandSlug" @bind-Value="form.Slug" />
+                        <div class="form-text">Sayfa adresinde görünür, ör. <code>/marka/nike</code>. Addan otomatik üretilir.</div>
+                        <ValidationMessage For="() => form.Slug" />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label">Logo adresi <span class="text-muted small">(opsiyonel)</span></label>
+                        <InputText class="form-control" maxlength="@FieldLimits.Url" placeholder="https://..." @bind-Value="form.LogoUrl" />
+                        <ValidationMessage For="() => form.LogoUrl" />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label">Açıklama <span class="text-muted small">(opsiyonel, en fazla @FieldLimits.BrandDescription karakter)</span></label>
+                        <InputTextArea class="form-control" rows="2" maxlength="@FieldLimits.BrandDescription" @bind-Value="form.Description" />
+                        <ValidationMessage For="() => form.Description" />
+                    </div>
+                </div>
+                <div class="mt-3 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary" disabled="@isSaving">Kaydet</button>
+                    <button type="button" class="btn btn-outline-secondary" @onclick="CancelForm">Vazgeç</button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+}
+
+@if (brands is null)
+{
+    <p class="text-muted">Yükleniyor...</p>
+}
+else if (brands.Count == 0)
+{
+    <div class="alert alert-light border">Henüz marka yok.</div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-hover bg-white border">
+            <thead class="table-light">
+                <tr>
+                    <th>Ad</th>
+                    <th>URL Adı</th>
+                    <th>Durum</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var brand in brands.OrderBy(brand => brand.Name))
+                {
+                    <tr>
+                        <td class="fw-semibold">@brand.Name</td>
+                        <td class="text-muted">@brand.Slug</td>
+                        <td><span class="badge @(brand.IsActive ? "text-bg-success" : "text-bg-secondary")">@(brand.IsActive ? "Aktif" : "Pasif")</span></td>
+                        <td class="text-end text-nowrap">
+                            <button class="btn btn-sm btn-outline-primary" @onclick="() => StartEditAsync(brand.Id)">Düzenle</button>
+                            <button class="btn btn-sm btn-outline-danger" @onclick="() => brandToDelete = brand">Sil</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+<ConfirmDialog IsVisible="brandToDelete is not null"
+               Title="Markayı sil"
+               Message="@($"'{brandToDelete?.Name}' markasını silmek istediğinize emin misiniz?")"
+               ConfirmText="Sil"
+               OnConfirm="DeleteAsync"
+               OnCancel="() => brandToDelete = null" />
+
+@code {
+    private List<BrandItem>? brands;
+    private BrandFormModel? form;
+    private Guid? editingId;
+    private BrandItem? brandToDelete;
+    private string? errorMessage;
+    private string? successMessage;
+    private bool isSaving;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var result = await CatalogService.GetBrandsAsync();
+
+        if (result.IsSuccess)
+        {
+            brands = result.Data;
+        }
+        else
+        {
+            brands ??= [];
+            errorMessage = result.ErrorMessage;
+        }
+    }
+
+    private void StartCreate()
+    {
+        editingId = null;
+        form = new BrandFormModel();
+    }
+
+    private async Task StartEditAsync(Guid brandId)
+    {
+        var result = await CatalogService.GetBrandAsync(brandId);
+
+        if (!result.IsSuccess || result.Data is null)
+        {
+            errorMessage = result.ErrorMessage;
+            return;
+        }
+
+        var brand = result.Data;
+
+        editingId = brandId;
+        form = new BrandFormModel
+        {
+            Name = brand.Name,
+            Slug = brand.Slug,
+            Description = brand.Description,
+            LogoUrl = brand.LogoUrl
+        };
+    }
+
+    private void CancelForm()
+    {
+        form = null;
+        editingId = null;
+    }
+
+    private void SuggestSlug()
+    {
+        if (form is not null && editingId is null && string.IsNullOrWhiteSpace(form.Slug))
+        {
+            form.Slug = SlugHelper.Generate(form.Name);
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (form is null)
+        {
+            return;
+        }
+
+        isSaving = true;
+        errorMessage = null;
+        successMessage = null;
+
+        var result = editingId is null
+            ? await CatalogService.CreateBrandAsync(form)
+            : await CatalogService.UpdateBrandAsync(editingId.Value, form);
+
+        isSaving = false;
+
+        if (result.IsSuccess)
+        {
+            successMessage = editingId is null ? "Marka eklendi." : "Marka güncellendi.";
+            CancelForm();
+            await LoadAsync();
+        }
+        else
+        {
+            errorMessage = result.ErrorMessage;
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (brandToDelete is null)
+        {
+            return;
+        }
+
+        var brand = brandToDelete;
+        brandToDelete = null;
+        errorMessage = null;
+        successMessage = null;
+
+        var result = await CatalogService.DeleteBrandAsync(brand.Id);
+
+        if (result.IsSuccess)
+        {
+            successMessage = $"'{brand.Name}' silindi.";
+            await LoadAsync();
+        }
+        else
+        {
+            errorMessage = result.ErrorMessage;
+        }
+    }
+}

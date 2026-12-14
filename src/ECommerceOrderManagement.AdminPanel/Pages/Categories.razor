@@ -1,0 +1,228 @@
+@page "/categories"
+@inject CatalogService CatalogService
+
+<PageTitle>Kategoriler · Admin Paneli</PageTitle>
+
+<div class="page-header">
+    <h1>Kategoriler</h1>
+    <button class="btn btn-primary" @onclick="StartCreate">+ Yeni Kategori</button>
+</div>
+
+<StatusMessage Message="@errorMessage" OnClose="() => errorMessage = null" />
+<StatusMessage Message="@successMessage" IsError="false" OnClose="() => successMessage = null" />
+
+@if (form is not null)
+{
+    <div class="card mb-3 border-primary">
+        <div class="card-header">@(editingId is null ? "Yeni Kategori" : "Kategoriyi Düzenle")</div>
+        <div class="card-body">
+            <EditForm Model="form" OnValidSubmit="SaveAsync" FormName="category-form">
+                <DataAnnotationsValidator />
+                <div class="row g-3">
+                    <div class="col-12 col-md-5">
+                        <label class="form-label">Ad</label>
+                        <InputText class="form-control" maxlength="@FieldLimits.CategoryName" @bind-Value="form.Name" @bind-Value:after="SuggestSlug" />
+                        <ValidationMessage For="() => form.Name" />
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <label class="form-label">URL adı</label>
+                        <InputText class="form-control" maxlength="@FieldLimits.CategorySlug" @bind-Value="form.Slug" />
+                        <div class="form-text">Sayfa adresinde görünür, ör. <code>/kategori/elektronik-urunler</code>. Addan otomatik üretilir.</div>
+                        <ValidationMessage For="() => form.Slug" />
+                    </div>
+                    <div class="col-12 col-md-3">
+                        <label class="form-label">Görüntülenme sırası</label>
+                        <InputNumber class="form-control" min="0" @bind-Value="form.DisplayOrder" />
+                        <div class="form-text">Menüde küçük sayı önce gösterilir (0 en üstte).</div>
+                        <ValidationMessage For="() => form.DisplayOrder" />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label">Görsel adresi <span class="text-muted small">(opsiyonel)</span></label>
+                        <InputText class="form-control" maxlength="@FieldLimits.Url" placeholder="https://..." @bind-Value="form.ImageUrl" />
+                        <ValidationMessage For="() => form.ImageUrl" />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label">Açıklama <span class="text-muted small">(opsiyonel, en fazla @FieldLimits.CategoryDescription karakter)</span></label>
+                        <InputTextArea class="form-control" rows="2" maxlength="@FieldLimits.CategoryDescription" @bind-Value="form.Description" />
+                        <ValidationMessage For="() => form.Description" />
+                    </div>
+                </div>
+                <div class="mt-3 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary" disabled="@isSaving">Kaydet</button>
+                    <button type="button" class="btn btn-outline-secondary" @onclick="CancelForm">Vazgeç</button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+}
+
+@if (categories is null)
+{
+    <p class="text-muted">Yükleniyor...</p>
+}
+else if (categories.Count == 0)
+{
+    <div class="alert alert-light border">Henüz kategori yok.</div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-hover bg-white border">
+            <thead class="table-light">
+                <tr>
+                    <th title="Görüntülenme sırası">Sıra</th>
+                    <th>Ad</th>
+                    <th>URL Adı</th>
+                    <th>Durum</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var category in categories.OrderBy(category => category.DisplayOrder))
+                {
+                    <tr>
+                        <td>@category.DisplayOrder</td>
+                        <td class="fw-semibold">@category.Name</td>
+                        <td class="text-muted">@category.Slug</td>
+                        <td><span class="badge @(category.IsActive ? "text-bg-success" : "text-bg-secondary")">@(category.IsActive ? "Aktif" : "Pasif")</span></td>
+                        <td class="text-end text-nowrap">
+                            <button class="btn btn-sm btn-outline-primary" @onclick="() => StartEditAsync(category.Id)">Düzenle</button>
+                            <button class="btn btn-sm btn-outline-danger" @onclick="() => categoryToDelete = category">Sil</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+<ConfirmDialog IsVisible="categoryToDelete is not null"
+               Title="Kategoriyi sil"
+               Message="@($"'{categoryToDelete?.Name}' kategorisini silmek istediğinize emin misiniz?")"
+               ConfirmText="Sil"
+               OnConfirm="DeleteAsync"
+               OnCancel="() => categoryToDelete = null" />
+
+@code {
+    private List<CategoryItem>? categories;
+    private CategoryFormModel? form;
+    private Guid? editingId;
+    private CategoryItem? categoryToDelete;
+    private string? errorMessage;
+    private string? successMessage;
+    private bool isSaving;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var result = await CatalogService.GetCategoriesAsync();
+
+        if (result.IsSuccess)
+        {
+            categories = result.Data;
+        }
+        else
+        {
+            categories ??= [];
+            errorMessage = result.ErrorMessage;
+        }
+    }
+
+    private void StartCreate()
+    {
+        editingId = null;
+        form = new CategoryFormModel();
+    }
+
+    private async Task StartEditAsync(Guid categoryId)
+    {
+        var result = await CatalogService.GetCategoryAsync(categoryId);
+
+        if (!result.IsSuccess || result.Data is null)
+        {
+            errorMessage = result.ErrorMessage;
+            return;
+        }
+
+        var category = result.Data;
+
+        editingId = categoryId;
+        form = new CategoryFormModel
+        {
+            Name = category.Name,
+            Slug = category.Slug,
+            Description = category.Description,
+            ImageUrl = category.ImageUrl,
+            DisplayOrder = category.DisplayOrder
+        };
+    }
+
+    private void CancelForm()
+    {
+        form = null;
+        editingId = null;
+    }
+
+    private void SuggestSlug()
+    {
+        if (form is not null && editingId is null && string.IsNullOrWhiteSpace(form.Slug))
+        {
+            form.Slug = SlugHelper.Generate(form.Name);
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (form is null)
+        {
+            return;
+        }
+
+        isSaving = true;
+        errorMessage = null;
+        successMessage = null;
+
+        var result = editingId is null
+            ? await CatalogService.CreateCategoryAsync(form)
+            : await CatalogService.UpdateCategoryAsync(editingId.Value, form);
+
+        isSaving = false;
+
+        if (result.IsSuccess)
+        {
+            successMessage = editingId is null ? "Kategori eklendi." : "Kategori güncellendi.";
+            CancelForm();
+            await LoadAsync();
+        }
+        else
+        {
+            errorMessage = result.ErrorMessage;
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (categoryToDelete is null)
+        {
+            return;
+        }
+
+        var category = categoryToDelete;
+        categoryToDelete = null;
+        errorMessage = null;
+        successMessage = null;
+
+        var result = await CatalogService.DeleteCategoryAsync(category.Id);
+
+        if (result.IsSuccess)
+        {
+            successMessage = $"'{category.Name}' silindi.";
+            await LoadAsync();
+        }
+        else
+        {
+            errorMessage = result.ErrorMessage;
+        }
+    }
+}
