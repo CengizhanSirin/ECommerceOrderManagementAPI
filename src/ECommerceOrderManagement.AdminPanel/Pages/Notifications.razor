@@ -1,0 +1,199 @@
+@page "/notifications"
+@inject NotificationService NotificationService
+@inject NotificationState NotificationState
+
+<PageTitle>Bildirimler · Admin Paneli</PageTitle>
+
+<div class="page-header">
+    <h1>Gönderilemeyen Bildirimler</h1>
+    <button class="btn btn-sm btn-outline-secondary" @onclick="LoadAsync" disabled="@isLoading">Yenile</button>
+</div>
+
+<p class="text-muted small">
+    Tüm denemelere rağmen gönderilemeyen e-postalar burada listelenir.
+    Sorunu giderdikten sonra (ör. e-posta ayarları) <strong>Tekrar Gönder</strong> ile yeniden deneyebilir,
+    gönderilmesine gerek olmayanları <strong>Yok Say</strong> ile kapatabilirsiniz.
+</p>
+
+<StatusMessage Message="@errorMessage" OnClose="() => errorMessage = null" />
+<StatusMessage Message="@successMessage" IsError="false" OnClose="() => successMessage = null" />
+
+<div class="card mb-3">
+    <div class="card-body">
+        <div class="row g-2 align-items-end">
+            <div class="col-8 col-md-4">
+                <label class="form-label small">Durum</label>
+                <select class="form-select" @bind="selectedStatus" @bind:after="SearchAsync">
+                    @foreach (var status in Enum.GetValues<FailedNotificationStatus>())
+                    {
+                        <option value="@((int)status)">@status.ToDisplayName()</option>
+                    }
+                </select>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (isLoading && notifications is null)
+{
+    <p class="text-muted">Yükleniyor...</p>
+}
+else if (notifications is not null)
+{
+    @if (notifications.Items.Count == 0)
+    {
+        <div class="alert alert-light border">Bu filtreye uygun bildirim yok.</div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-hover bg-white border">
+                <thead class="table-light">
+                    <tr>
+                        <th>Sipariş / Bildirim</th>
+                        <th>Alıcı</th>
+                        <th>Son Hata</th>
+                        <th class="text-end" title="Tüm denemelerin kaç kez başarısız olduğu (her seferde 3 deneme yapılır)">Başarısız</th>
+                        <th>Son Hata Zamanı</th>
+                        <th>Durum</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var notification in notifications.Items)
+                    {
+                        <tr>
+                            <td class="text-nowrap">
+                                <a href="orders/@notification.OrderId">@(notification.OrderNumber ?? "Siparişe git")</a>
+                                <div class="small text-muted">@NotificationDisplay.ToNotificationDisplayName(notification.Type)</div>
+                            </td>
+                            <td>@(notification.RecipientEmail ?? "-")</td>
+                            <td class="small text-muted" style="min-width: 220px; max-width: 360px;" title="@notification.LastError">
+                                @Shorten(notification.LastError)
+                            </td>
+                            <td class="text-end">@notification.FailureCount</td>
+                            <td class="text-nowrap">@notification.LastFailedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
+                            <td>
+                                <span class="badge @notification.Status.ToBadgeClass()">@notification.Status.ToDisplayName()</span>
+                            </td>
+                            <td class="text-end text-nowrap">
+                                @if (notification.Status == FailedNotificationStatus.Failed)
+                                {
+                                    <button class="btn btn-sm btn-primary" disabled="@isBusy" @onclick="() => RetryAsync(notification)">Tekrar Gönder</button>
+                                    <button class="btn btn-sm btn-outline-secondary" disabled="@isBusy" @onclick="() => notificationToDismiss = notification">Yok Say</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <Pager PageNumber="notifications.PageNumber" TotalPages="notifications.TotalPages" TotalCount="notifications.TotalCount" OnPageChanged="ChangePageAsync" />
+    }
+}
+
+<ConfirmDialog IsVisible="notificationToDismiss is not null"
+               Title="Bildirimi yok say"
+               Message="@($"{notificationToDismiss?.OrderNumber} siparişinin bildirimi bir daha gönderilmeyecek. Emin misiniz?")"
+               ConfirmText="Yok Say"
+               OnConfirm="DismissAsync"
+               OnCancel="() => notificationToDismiss = null" />
+
+@code {
+    private const int PageSize = 20;
+
+    private PagedResult<FailedNotificationItem>? notifications;
+    private FailedNotificationItem? notificationToDismiss;
+
+    private string selectedStatus = ((int)FailedNotificationStatus.Failed).ToString();
+    private int pageNumber = 1;
+    private string? errorMessage;
+    private string? successMessage;
+    private bool isLoading;
+    private bool isBusy;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task SearchAsync()
+    {
+        pageNumber = 1;
+        await LoadAsync();
+    }
+
+    private async Task ChangePageAsync(int newPage)
+    {
+        pageNumber = newPage;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        isLoading = true;
+
+        FailedNotificationStatus? status = int.TryParse(selectedStatus, out var value) ? (FailedNotificationStatus)value : null;
+
+        var result = await NotificationService.GetFailedAsync(status, pageNumber, PageSize);
+
+        isLoading = false;
+
+        if (result.IsSuccess)
+        {
+            notifications = result.Data;
+        }
+        else
+        {
+            errorMessage = result.ErrorMessage;
+        }
+    }
+
+    private async Task RetryAsync(FailedNotificationItem notification)
+    {
+        isBusy = true;
+        errorMessage = null;
+        successMessage = null;
+
+        var result = await NotificationService.RetryAsync(notification.Id);
+
+        isBusy = false;
+
+        if (result.IsSuccess)
+        {
+            successMessage = $"{notification.OrderNumber} için bildirim tekrar kuyruğa gönderildi. Sonucu birkaç saniye sonra 'Yenile' ile görebilirsiniz.";
+            NotificationState.NotifyChanged();
+            await LoadAsync();
+        }
+        else
+        {
+            errorMessage = result.ErrorMessage;
+        }
+    }
+
+    private async Task DismissAsync()
+    {
+        if (notificationToDismiss is null)
+        {
+            return;
+        }
+
+        var notification = notificationToDismiss;
+        notificationToDismiss = null;
+        errorMessage = null;
+        successMessage = null;
+
+        var result = await NotificationService.DismissAsync(notification.Id);
+
+        if (result.IsSuccess)
+        {
+            successMessage = $"{notification.OrderNumber} siparişinin bildirimi yok sayıldı.";
+            NotificationState.NotifyChanged();
+            await LoadAsync();
+        }
+        else
+        {
+            errorMessage = result.ErrorMessage;
+        }
+    }
+
+    private static string Shorten(string text) => text.Length > 120 ? text[..120] + "…" : text;
+}

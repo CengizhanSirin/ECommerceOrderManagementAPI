@@ -1,0 +1,73 @@
+@implements IDisposable
+@inject NotificationService NotificationService
+@inject NotificationState NotificationState
+
+<a href="notifications" class="notification-bell me-3" title="@Title">
+    <span class="bell-icon">🔔</span>
+    @if (failedCount > 0)
+    {
+        <span class="badge rounded-pill text-bg-danger bell-badge">@(failedCount > 99 ? "99+" : failedCount.ToString())</span>
+    }
+</a>
+
+@code {
+    private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(60);
+
+    private readonly CancellationTokenSource cancellation = new();
+    private PeriodicTimer? timer;
+    private int failedCount;
+
+    private string Title => failedCount > 0
+        ? $"{failedCount} bildirim gönderilemedi"
+        : "Gönderilemeyen bildirim yok";
+
+    protected override async Task OnInitializedAsync()
+    {
+        NotificationState.Changed += OnNotificationsChanged;
+
+        await LoadCountAsync();
+
+        _ = RefreshPeriodicallyAsync();
+    }
+
+    private async Task RefreshPeriodicallyAsync()
+    {
+        timer = new PeriodicTimer(RefreshInterval);
+
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellation.Token))
+            {
+                await LoadCountAsync();
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private async Task LoadCountAsync()
+    {
+        var result = await NotificationService.GetFailedAsync(FailedNotificationStatus.Failed, pageNumber: 1, pageSize: 1);
+
+        if (result.IsSuccess && result.Data is not null)
+        {
+            failedCount = result.Data.TotalCount;
+        }
+    }
+
+    private async void OnNotificationsChanged()
+    {
+        await LoadCountAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        NotificationState.Changed -= OnNotificationsChanged;
+        cancellation.Cancel();
+        cancellation.Dispose();
+        timer?.Dispose();
+    }
+}
