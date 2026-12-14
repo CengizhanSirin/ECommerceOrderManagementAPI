@@ -1,6 +1,8 @@
 # 🚀 E-Ticaret Sipariş Yönetimi API — Clean Architecture (.NET 10)
 
-Ürün, stok, alışveriş sepeti, sipariş ve ödeme süreçlerini yönetmek için ASP.NET Core ve .NET 10 ile geliştirilmiş bir REST API projesidir.
+[![CI](https://github.com/CengizhanSirin/ECommerceOrderManagementAPI/actions/workflows/ci.yml/badge.svg)](https://github.com/CengizhanSirin/ECommerceOrderManagementAPI/actions/workflows/ci.yml)
+
+Ürün, stok, alışveriş sepeti, sipariş ve ödeme süreçlerini yönetmek için ASP.NET Core ve .NET 10 ile geliştirilmiş bir REST API projesidir. API'yi yönetmek için Blazor WebAssembly ile yazılmış bir admin paneli de bulunur.
 
 Bu projeyi Clean Architecture, domain kuralları, CQRS ve harici servis entegrasyonlarıyla backend geliştirme pratiği yapmak için geliştirdim. Projede stok rezervasyonu, kupon doğrulama, JWT ile kimlik doğrulama, ödeme işlemleri ve asenkron e-posta bildirimleri bulunur.
 
@@ -18,7 +20,10 @@ Bu projeyi Clean Architecture, domain kuralları, CQRS ve harici servis entegras
 | Siparişler | Sepetten sipariş oluşturma, ürün ve adres bilgilerinin sipariş anındaki kopyalarını saklama, sipariş durumunu yönetme |
 | Kuponlar | Yüzdelik ve sabit tutarlı indirimler, geçerlilik tarihleri, minimum sipariş tutarı ve kullanım limitleri |
 | Ödemeler | Iyzico entegrasyonu, başarılı ve başarısız ödeme kayıtları, mevcut başarılı ödeme kontrolü |
-| Bildirimler | Başarılı ödeme olayları, veritabanında outbox kayıtları, RabbitMQ ve MailKit ile e-posta gönderimi |
+| Bildirimler | Başarılı ödeme olayları, veritabanında outbox kayıtları, RabbitMQ ve MailKit ile e-posta gönderimi; gönderilemeyen bildirimleri tekrar gönderme veya yok sayma |
+| Dashboard | Admin için sipariş, ciro, düşük stok ve gönderilemeyen bildirim özetleri |
+| Admin paneli | Blazor WebAssembly ile sipariş, katalog, stok, kupon ve bildirim yönetimi |
+| Güvenlik ve izleme | Giriş ve kimlik doğrulama endpoint'lerinde rate limiting, `/health` ile SQL Server ve RabbitMQ sağlık kontrolü |
 
 ---
 
@@ -37,6 +42,8 @@ Bu projeyi Clean Architecture, domain kuralları, CQRS ve harici servis entegras
 | Swagger / OpenAPI | API dokümantasyonu ve endpoint'leri deneme |
 | xUnit / Moq / coverlet.collector | Unit testler, mock nesneler ve kod kapsamı toplama |
 | Docker / Docker Compose | API, SQL Server ve RabbitMQ'nun birlikte çalıştırılması |
+| Blazor WebAssembly | Admin paneli arayüzü |
+| GitHub Actions | Her push ve pull request'te derleme ve unit testlerin çalıştırılması |
 
 NuGet paket sürümleri `Directory.Packages.props` dosyasında merkezi olarak yönetilir. DTO ve domain nesneleri arasındaki dönüşümler kod içinde açıkça yapılır.
 
@@ -109,12 +116,21 @@ flowchart TD
 - Global exception handler ve Problem Details yanıtları
 - Swagger ve dependency injection yapılandırması
 
+### 🔹 Admin Paneli
+
+`src/ECommerceOrderManagement.AdminPanel`
+
+- Blazor WebAssembly uygulaması; API'ye yalnızca HTTP üzerinden bağlanır, diğer projelere referansı yoktur
+- Admin rolüyle giriş, token'ların tarayıcıda saklanması ve süresi dolan erişim token'ının refresh token ile yenilenmesi
+- Dashboard, sipariş, ürün, kategori, marka, stok, kupon ve gönderilemeyen bildirim sayfaları
+- Üst bardaki bildirim zili, gönderilemeyen bildirim sayısını 60 saniyede bir yeniler
+
 ### 🔹 Test Projeleri
 
 | Proje | Kapsam |
 | --- | --- |
 | `tests/ECommerceOrderManagement.UnitTests` | Domain kuralları ve application handler davranışları |
-| `tests/ECommerceOrderManagement.IntegrationTests` | SQL Server üzerinde eşzamanlılık kontrolleri |
+| `tests/ECommerceOrderManagement.IntegrationTests` | SQL Server üzerinde eşzamanlılık ve dashboard sorguları; health check ve rate limiting davranışı |
 
 Domain projesi diğer uygulama projelerine bağımlı değildir. Application katmanındaki handler'lar interface'leri kullanır; bu interface'lerin uygulamaları Persistence ve Infrastructure katmanlarında bulunur. Command ve query işlemleri, tek bir API uygulaması içinde MediatR ile ayrılır.
 
@@ -191,6 +207,8 @@ Docker Compose tarafından kullanılan değerleri doldurun:
 | `EMAIL_USERNAME` | SMTP kullanıcı adı |
 | `EMAIL_PASSWORD` | SMTP parolası veya sağlayıcıya özel uygulama parolası |
 | `EMAIL_FROM_EMAIL` | Gönderen e-posta adresi |
+| `ADMIN_EMAIL` | Açılışta oluşturulacak yönetici hesabının e-posta adresi (isteğe bağlı) |
+| `ADMIN_PASSWORD` | Yönetici hesabının parolası; Identity parola kurallarını karşılamalıdır (isteğe bağlı) |
 
 `src/ECommerceOrderManagement.API/appsettings.Development.json` dosyasındaki gizli olmayan ayarları kontrol edin. Özellikle `Iyzico:BaseUrl`, `Email:Host` ve `Email:Port` değerlerinin kullandığınız sandbox ve SMTP sağlayıcısıyla uyumlu olduğundan emin olun.
 
@@ -235,6 +253,79 @@ SQL Server ve RabbitMQ verileri isimlendirilmiş Docker volume'larında saklanı
 
 ---
 
+## 💻 Docker Olmadan Yerel Geliştirme
+
+API'yi Visual Studio veya `dotnet run` ile çalıştırmak için bu yolu kullanabilirsiniz. Gizli bilgiler [User Secrets](https://learn.microsoft.com/aspnet/core/security/app-secrets) ile saklanır; bu değerler repository'ye girmez.
+
+### 1. RabbitMQ'yu başlatın
+
+API açılışta RabbitMQ'ya bağlanır; RabbitMQ çalışmıyorsa arka plan servisleri hata verir ve API kapanır. Yalnızca RabbitMQ container'ını başlatmak yeterlidir:
+
+```powershell
+docker compose up -d rabbitmq
+```
+
+Bu komut da `.env` dosyasındaki `RABBITMQ_USERNAME` ve `RABBITMQ_PASSWORD` değerlerini kullanır.
+
+### 2. User Secrets değerlerini ayarlayın
+
+`src/ECommerceOrderManagement.API` klasöründe aşağıdaki anahtarları kendi değerlerinizle ayarlayın:
+
+```powershell
+dotnet user-secrets set "Jwt:SecretKey" "<en-az-32-bayt-rastgele-anahtar>"
+```
+
+| Anahtar | Açıklama |
+| --- | --- |
+| `ConnectionStrings:SqlServer` | Kendi SQL Server veya LocalDB bağlantınız; `appsettings.Development.json` içindeki değeri ezer |
+| `Database:ApplyMigrationsOnStartup` | `true` yapılırsa API açılışta migration'ları uygular |
+| `Jwt:SecretKey` | JWT imzalama anahtarı |
+| `RabbitMq:UserName`, `RabbitMq:Password` | `.env` dosyasındaki RabbitMQ bilgileriyle aynı olmalı |
+| `Iyzico:ApiKey`, `Iyzico:SecretKey` | Iyzico sandbox bilgileri |
+| `Email:Username`, `Email:Password`, `Email:FromEmail` | SMTP bilgileri |
+| `AdminUser:Email`, `AdminUser:Password` | Açılışta oluşturulacak yönetici hesabı (isteğe bağlı) |
+
+### 3. API'yi çalıştırın
+
+```powershell
+dotnet run --project src/ECommerceOrderManagement.API --launch-profile https
+```
+
+API `https://localhost:7122` adresinde çalışır. Swagger: https://localhost:7122/swagger
+
+---
+
+## 🖥️ Admin Paneli
+
+Admin paneli, API'den ayrı çalışan bir Blazor WebAssembly uygulamasıdır. Yalnızca `Admin` rolündeki kullanıcılar giriş yapabilir.
+
+1. API'nin çalıştığından ve bir yönetici hesabı bulunduğundan emin olun (`AdminUser` ayarları).
+2. Paneli başlatın:
+
+```powershell
+dotnet run --project src/ECommerceOrderManagement.AdminPanel --launch-profile https
+```
+
+3. Tarayıcıda https://localhost:7200 adresini açın ve yönetici hesabıyla giriş yapın.
+
+| Ayar | Dosya | Varsayılan |
+| --- | --- | --- |
+| Panelin bağlandığı API adresi | `src/ECommerceOrderManagement.AdminPanel/wwwroot/appsettings.json` → `ApiBaseUrl` | `https://localhost:7122/` |
+| API'nin izin verdiği panel adresleri (CORS) | `src/ECommerceOrderManagement.API/appsettings.Development.json` → `Cors:AllowedOrigins` | `https://localhost:7200`, `http://localhost:5200` |
+
+API'yi Docker ile çalıştırıyorsanız `ApiBaseUrl` değerini `http://localhost:8080/` olarak değiştirin. Panel tarayıcıda çalıştığı için `wwwroot/appsettings.json` dosyasındaki her değer kullanıcı tarafından görülebilir; bu dosyaya gizli bilgi yazılmamalıdır.
+
+| Sayfa | İşlevler |
+| --- | --- |
+| Dashboard | Sipariş durumlarına göre sayılar, toplam ciro, düşük ve tükenmiş stok, gönderilemeyen bildirim uyarısı |
+| Siparişler | Durum ve arama filtresi; hazırlama, kargoya verme, teslim etme ve gerekçeyle iptal |
+| Katalog | Ürün, kategori ve marka ekleme, düzenleme, silme |
+| Stok | Stok artırma/azaltma, yeniden sipariş seviyesi, türe göre filtrelenebilen hareket geçmişi |
+| Kuponlar | Kupon oluşturma, kullanım oranı ve geçerlilik durumu |
+| Bildirimler | Gönderilemeyen e-postaları tekrar gönderme veya yok sayma |
+
+---
+
 ## 📚 Swagger ve API Kullanımı
 
 İstek şemaları ve endpoint açıklamaları Swagger üzerinden incelenebilir. Temel bir deneme akışı:
@@ -247,7 +338,7 @@ SQL Server ve RabbitMQ verileri isimlendirilmiş Docker volume'larında saklanı
 6. Iyzico sandbox ayarları tamamlandıktan sonra `POST /api/payments/pay-order` ile ödeme isteği gönderin.
 7. Siparişi sorgulayarak durumunu inceleyin. SMTP ayarları doğruysa başarılı ödeme sonrasında arka plandaki consumer onay e-postasını gönderir.
 
-Yeni kayıt olan kullanıcılara `Customer` rolü atanır. Kupon yönetimi endpoint'leri `Admin` rolü gerektirir. Projede roller başlangıç verisi olarak eklenir; hazır bir yönetici hesabı veya örnek katalog bulunmaz. Kupon yönetimini denemek için ayrıca Admin rolüne sahip bir kullanıcı hazırlanmalıdır.
+Yeni kayıt olan kullanıcılara `Customer` rolü atanır. Kupon, stok, dashboard ve bildirim yönetimi gibi endpoint'ler `Admin` rolü gerektirir. Roller migration ile eklenir. `AdminUser:Email` ve `AdminUser:Password` ayarları doluysa API açılışta bu bilgilerle bir yönetici hesabı oluşturur ve `Admin` rolünü atar; boşsa bu adım atlanır. Projede örnek katalog verisi bulunmaz.
 
 | Endpoint grubu | Adres |
 | --- | --- |
@@ -259,6 +350,9 @@ Yeni kayıt olan kullanıcılara `Customer` rolü atanır. Kupon yönetimi endpo
 | Siparişler | `/api/orders` |
 | Ödemeler | `/api/payments` |
 | Kuponlar | `/api/coupons` |
+| Dashboard | `/api/dashboard` |
+| Gönderilemeyen bildirimler | `/api/notifications/failed` |
+| Sağlık kontrolü | `/health` |
 
 ### API Ekran Görüntüleri
 
@@ -269,9 +363,13 @@ Yeni kayıt olan kullanıcılara `Customer` rolü atanır. Kupon yönetimi endpo
 
 ![Swagger: Adres, kimlik doğrulama, marka ve kategori endpoint'leri](docs/images/swagger-auth-catalog.png)
 
-**Kupon, stok, sipariş ve ödeme işlemleri**
+**Kupon, dashboard, stok ve bildirim işlemleri**
 
-![Swagger: Kupon, stok, sipariş ve ödeme endpoint'leri](docs/images/swagger-orders-payments.png)
+![Swagger: Kupon, dashboard, stok ve bildirim endpoint'leri](docs/images/swagger-coupons-notifications.png)
+
+**Sipariş, ödeme ve ürün stoğu işlemleri**
+
+![Swagger: Sipariş, ödeme ve ürün stoğu endpoint'leri](docs/images/swagger-orders-payments.png)
 
 **Ürün ve alışveriş sepeti işlemleri**
 
@@ -285,21 +383,24 @@ Yeni kayıt olan kullanıcılara `Customer` rolü atanır. Kupon yönetimi endpo
 
 ### Unit Testler
 
-![37 başarılı unit test sonucu](docs/images/unit-tests.png)
+![61 başarılı unit test sonucu](docs/images/unit-tests.png)
 
-Unit test projesinde belirli domain kurallarını ve handler davranışlarını kapsayan **37 başarılı test senaryosu** bulunur:
+Unit test projesinde domain kurallarını, handler davranışlarını ve bildirim kayıtlarını kapsayan **61 test senaryosu** bulunur:
 
 | Alan | Test sayısı |
 | --- | ---: |
-| Inventory | 14 |
-| Catalog ve Money | 4 |
+| Inventory | 18 |
+| Orders | 14 |
+| Notifications | 10 |
+| Payments | 6 |
 | ShoppingCart | 5 |
-| Orders | 5 |
+| Catalog ve Money | 4 |
 | Coupons | 4 |
-| Payments | 5 |
-| **Toplam** | **37** |
+| **Toplam** | **61** |
 
-Bu testler; rezerve edilmiş stoğun korunması, sepetteki aynı ürünün miktarlarının birleştirilmesi, sipariş toplamının hesaplanması, tekrar eden kupon kodlarının reddedilmesi ve başarılı ödemesi bulunan sipariş için ödeme servisinin tekrar çağrılmaması gibi davranışları kontrol eder.
+Bu testler; rezerve edilmiş stoğun korunması, sepetteki aynı ürünün miktarlarının birleştirilmesi, sipariş toplamının hesaplanması ve durum geçişleri, tekrar eden kupon kodlarının reddedilmesi, başarılı ödemesi bulunan sipariş için ödeme servisinin tekrar çağrılmaması ve gönderilemeyen bildirimlerin tekrar gönderilmesi gibi davranışları kontrol eder.
+
+Unit testler, GitHub Actions üzerinde her push ve pull request'te otomatik olarak çalışır (`.github/workflows/ci.yml`). Aynı workflow solution'ı Release modunda derler ve derleme uyarılarını hata olarak kabul eder.
 
 Handler testlerinde repository'ler, unit of work, mevcut kullanıcı ve ödeme servisi için Moq kullanılır. Testler SQL Server, RabbitMQ veya harici ödeme/e-posta servislerine ihtiyaç duymadan çalışır.
 
@@ -321,7 +422,7 @@ dotnet test tests/ECommerceOrderManagement.UnitTests/ECommerceOrderManagement.Un
 
 ### Integration Testler
 
-Ayrı bir projede bulunan integration testler, gerçek SQL Server veritabanı üzerinde stok, sipariş ve refresh token işlemlerindeki eşzamanlılık davranışını kontrol eder.
+Ayrı bir projede bulunan integration testler, gerçek SQL Server veritabanı üzerinde stok, sipariş ve refresh token işlemlerindeki eşzamanlılık davranışını ve dashboard sorgularını kontrol eder. Health check ve rate limiting testleri ise veritabanı gerektirmeden test sunucusu üzerinde çalışır.
 
 Çalıştırmadan önce:
 
