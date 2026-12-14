@@ -33,5 +33,6 @@ builder.Services.AddScoped<ApiClient>();
 builder.Services.AddScoped<DashboardService>();
 builder.Services.AddScoped<OrderService>();
 builder.Services.AddScoped<CatalogService>();
+builder.Services.AddScoped<InventoryService>();
 
 await builder.Build().RunAsync();

@@ -16,6 +16,15 @@ public enum DiscountType
     FixedAmount = 2
 }
 
+public enum StockMovementType
+{
+    Increase = 1,
+    Decrease = 2,
+    Reserve = 3,
+    Release = 4,
+    Sale = 5
+}
+
 public static class EnumDisplay
 {
     public static string ToDisplayName(this OrderStatus status) => status switch
@@ -33,6 +42,16 @@ public static class EnumDisplay
     {
         DiscountType.Percentage => "Yüzde",
         DiscountType.FixedAmount => "Sabit Tutar",
+        _ => type.ToString()
+    };
+
+    public static string ToDisplayName(this StockMovementType type) => type switch
+    {
+        StockMovementType.Increase => "Giriş",
+        StockMovementType.Decrease => "Çıkış",
+        StockMovementType.Reserve => "Rezerve",
+        StockMovementType.Release => "Rezerv İadesi",
+        StockMovementType.Sale => "Satış",
         _ => type.ToString()
     };
 }

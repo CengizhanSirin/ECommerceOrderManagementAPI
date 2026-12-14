@@ -1,0 +1,18 @@
+@if (IsOutOfStock)
+{
+    <span class="badge text-bg-danger">Stokta yok</span>
+}
+else if (IsLowStock)
+{
+    <span class="badge text-bg-warning">Düşük stok</span>
+}
+else
+{
+    <span class="badge text-bg-success">Yeterli</span>
+}
+
+@code {
+    [Parameter] public bool IsLowStock { get; set; }
+
+    [Parameter] public bool IsOutOfStock { get; set; }
+}
